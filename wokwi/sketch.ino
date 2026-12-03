@@ -13,7 +13,7 @@
  *   I2C SDA = GPIO 21, SCL = GPIO 22  -> ENS160 (0x53), AHT21 (0x38), BMP180 (0x77)
  *   DS18B20 dados = GPIO 4 (resistor de 4,7 kΩ para 3V3)
  *   Bateria = GPIO 34 via divisor de tensão 1:1 (dois resistores iguais, ex.: 100 kΩ)
- *   LED de status = GPIO 2 (acende durante o envio)
+ *   LED de status = GPIO 2: LED azul da própria placa (acende durante o envio), sem LED externo
  */
 
 #include <WiFi.h>
@@ -43,7 +43,7 @@ const int PINO_SDA = 21;
 const int PINO_SCL = 22;
 const int PINO_DS18B20 = 4;
 const int PINO_BATERIA = 34;
-const int PINO_LED = 2;
+const int PINO_LED = 2; // LED da própria placa DevKit
 const float DIVISOR_BATERIA = 2.0; // divisor 1:1 -> tensão real = medida x 2
 
 const long FUSO_HORARIO_S = -3 * 3600; // Bahia: UTC-3, sem horário de verão

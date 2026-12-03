@@ -1,0 +1,76 @@
+# CLAUDE.md
+
+Guia para o Claude (e para quem mais mexer) neste repositório. Leia antes de alterar qualquer coisa.
+
+## O projeto
+
+**Monitoramento Cidadão de Qualidade do Ar** (Projeto 08 · Meteorologia e clima), trabalho de IoT da disciplina da prof. Yanes Costa Nascimento. Grupo: Euzebio Souza, Rodrigo Miranda, Juan Souza e Lucas Augusto.
+
+- **Um único módulo físico**, instalado no bairro **Queimadinha, em Feira de Santana (BA)**. O mapa completa a cidade com uma estimativa regional (hoje simulada).
+- O módulo acorda do Deep Sleep, lê os sensores, faz a **média de três temperaturas** (AHT21, BMP180 e DS18B20), envia por **Wi-Fi** e volta a dormir.
+- Tudo é escrito em **português do Brasil**: textos da interface, comentários, README e mensagens de commit.
+
+## Regra principal: só usar as peças que o grupo comprou
+
+A proposta original (PDF) foi alterada por causa do custo. **Não acrescente ao circuito, ao firmware ou à documentação nenhuma peça fora desta lista** (nada de LED externo, display, LoRa, buzzer, MQ2, DHT22 etc.). Se uma ideia precisar de outra peça, pergunte antes.
+
+| Peça comprada | Uso |
+|---|---|
+| ESP32 DevKit WROOM-32 (ESP32 clássico, **não** é o S2) | Microcontrolador, Wi-Fi e Deep Sleep |
+| Placa ENS160 + AHT21 (I²C, 0x53 e 0x38) | Qualidade do ar (AQI 1–5, eCO₂, TVOC), temperatura e umidade |
+| BMP180 (I²C, 0x77) | Pressão e temperatura. O grupo ainda vai confirmar se é mesmo o BMP180 |
+| DS18B20 à prova d'água (1-Wire) | Temperatura externa |
+| Bateria de lítio 3,7 V 2600 mAh, TP4056, MT3608, chave gangorra | Alimentação (não entram na simulação) |
+| Capacitores 470 µF, resistores, protoboard, jumpers | Montagem (pull-up de 4,7 kΩ do DS18B20 e divisor da bateria) |
+
+O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe LED externo.
+
+## Estrutura
+
+- `web/`: painel em HTML, CSS e JS puros, **sem build**. Usa Leaflet 1.9.4 com tiles do OpenStreetMap e Chart.js 4, carregados por CDN. **Por enquanto todos os dados são simulados** (`web/js/mock-data.js`).
+  - `js/app.js`: rotas por hash (`#/mapa`, `#/estacao/m01`, `#/sobre`), telas e gráficos.
+  - `js/field-layer.js`: camada do Leaflet que desenha o campo animado (calor, gases e umidade).
+  - Abrir com `python -m http.server 8080 --directory web`.
+- `wokwi/`: firmware do ESP32 em **C++ (framework Arduino)** e a simulação no Wokwi.
+  - `sketch.ino`: o mesmo código da placa real.
+  - `diagram.json`: o circuito.
+  - `libraries.txt`: as bibliotecas usadas.
+  - `ens160-aht21.chip.*`: Custom Chip em C que imita o ENS160 + AHT21, que o Wokwi não tem.
+- `.claude/skills/weather-dashboard-ui/`: sistema de design **obrigatório** para tudo em `web/`.
+
+## Interface web
+
+- Siga a skill `weather-dashboard-ui`:
+  - cores só por tokens CSS, nunca cor literal;
+  - dark mode é o padrão;
+  - cor de acordo com o significado do dado;
+  - amarelo e vermelho só para alertas;
+  - gradiente de 20% a 0% de opacidade abaixo das linhas dos gráficos.
+- O grupo aprovou as telas. Não mude o layout sem pedido.
+- Dados reais ainda não existem. Quando chegarem, troque só a fonte de dados (`DataSource`) e mantenha o formato do JSON que o firmware envia (`id`, `t`, `tAht`, `tBmp`, `tDs`, `temp`, `hum`, `press`, `aqi`, `eco2`, `tvoc`, `batV`, `rssi`, `ciclo`…).
+
+## Firmware e Wokwi
+
+- **Sempre C++, nunca MicroPython.**
+- O projeto do Wokwi é editado **direto no wokwi.com pelo painel do navegador**:
+  - o conteúdo dos arquivos é trocado pelo `window.monaco`;
+  - depois, o arquivo local em `wokwi/` precisa ficar idêntico;
+  - o usuário faz o login no Wokwi; nunca peça nem digite senha ou token.
+- Para recompilar, use **Stop** e depois **Start**. O "Restart" não recompila. O painel do navegador precisa estar visível, senão a simulação congela.
+- Limitações do Wokwi já contornadas (não "corrija" de volta):
+  - O Deep Sleep reinicia o ESP32 pelo watchdog. Por isso existe `USAR_DEEP_SLEEP = false` na simulação; na placa real é `true`.
+  - Um Custom Chip aceita só um `i2c_init`. Por isso o chip usa `address = 0` e responde aos endereços 0x38 e 0x53.
+- Configurações da simulação e da placa real ficam no topo do `sketch.ino` (`WIFI_SSID`, `INTERVALO_S`, `USAR_DEEP_SLEEP`). A tabela está em `wokwi/README.md`.
+- No Wokwi, o potenciômetro no GPIO 34 faz o papel do divisor da bateria (1:1).
+- **Visual do circuito no `diagram.json`:**
+  - fios em ângulo reto, contornando a placa sem passar por cima dela;
+  - cores fixas: vermelho 3V3, preto GND, amarelo SCL, verde SDA, azul dados/GPIO e laranja analógico;
+  - sensores I²C à direita do ESP32;
+  - ao organizar o visual, mude só posição, rotação e rota dos fios, nunca as ligações.
+- Sempre que mudar o circuito ou o firmware, rode a simulação e confira a saída no Serial (linha `DADOS:{...}`) antes de commitar.
+
+## Git e GitHub
+
+- Repositório público no GitHub. O `git` usa o SSH do Git Bash. O `gh` fica em `C:\Program Files\GitHub CLI\gh.exe`.
+- **Faça commit e push ao fim de cada etapa concluída**, com mensagem em português explicando o que mudou.
+- Nunca versionar segredos: senha do Wi-Fi real, tokens, `secrets.h`, `.env` (já estão no `.gitignore`).

@@ -20,9 +20,10 @@ Firmware do **Módulo 01** (Queimadinha, Feira de Santana - BA) em **C++** (fram
 | BMP180 (I²C 0x77) | BMP180 nativo | SDA 21, SCL 22, 3V3, GND |
 | DS18B20 | DS18B20 nativo + resistor 4,7 kΩ (pull-up) | Dados no GPIO 4 |
 | Bateria 3,7 V (divisor 1:1) | Potenciômetro | GPIO 34 |
-| LED de status | LED azul + resistor 220 Ω | GPIO 2 |
 
 O TP4056, o MT3608 e a chave liga/desliga não entram na simulação: eles cuidam só da alimentação.
+
+O firmware pisca o GPIO 2 durante o envio. Na placa real, ele acende o LED azul da própria DevKit. Não há LED externo, porque essa peça não foi comprada.
 
 ## Como funciona
 
@@ -30,7 +31,7 @@ A cada ciclo o ESP32:
 1. lê o AHT21, o BMP180, o DS18B20 e o ENS160;
 2. calcula a **média das três temperaturas**;
 3. conecta ao Wi-Fi (`Wokwi-GUEST` na simulação) e pega a **data e hora** por NTP;
-4. acende o LED e envia a leitura (por enquanto no Serial, com o prefixo `DADOS:`, no mesmo formato JSON que o painel web usa);
+4. acende o LED da placa e envia a leitura (por enquanto no Serial, com o prefixo `DADOS:`, no mesmo formato JSON que o painel web usa);
 5. dorme até o próximo ciclo.
 
 ## Simulação × placa real

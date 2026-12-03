@@ -21,9 +21,7 @@
     },
     { "type": "wokwi-ds18b20", "id": "ds", "top": 165, "left": 150, "rotate": 180, "attrs": { "temperature": "27.5" } },
     { "type": "wokwi-resistor", "id": "r_ds", "top": 200, "left": 189.3, "rotate": 270, "attrs": { "value": "4700" } },
-    { "type": "wokwi-potentiometer", "id": "bat", "top": 45, "left": -150, "attrs": { "value": "560" } },
-    { "type": "wokwi-led", "id": "led", "top": 200, "left": -40, "attrs": { "color": "blue", "label": "Status" } },
-    { "type": "wokwi-resistor", "id": "r_led", "top": 254, "left": 20, "attrs": { "value": "220" } }
+    { "type": "wokwi-potentiometer", "id": "bat", "top": 45, "left": -150, "attrs": { "value": "560" } }
   ],
   "connections": [
     [ "esp:TX", "$serialMonitor:RX", "", [] ],
@@ -47,11 +45,7 @@
 
     [ "bat:VCC", "esp:3V3", "red", [ "v10.5", "h75", "v-95.2" ] ],
     [ "bat:GND", "esp:GND.1", "black", [ "v25.5", "h115", "v14.6" ] ],
-    [ "bat:SIG", "esp:34", "orange", [ "v15.5", "h95", "v-61.8" ] ],
-
-    [ "esp:2", "r_led:2", "blue", [ "h13.2", "v96.5" ] ],
-    [ "r_led:1", "led:A", "blue", [ "h-35" ] ],
-    [ "led:C", "esp:GND.1", "black", [ "v10", "h-16", "v-98.4" ] ]
+    [ "bat:SIG", "esp:34", "orange", [ "v15.5", "h95", "v-61.8" ] ]
   ],
   "dependencies": {}
 }
