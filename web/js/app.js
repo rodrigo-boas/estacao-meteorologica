@@ -6,31 +6,29 @@
 const app = document.getElementById("app");
 let activeMap = null;
 let activeCharts = [];
+let activeTimers = [];
 
 /* ---------- Tokens de cor ---------- */
 
 // Lê o valor atual de um token CSS (muda com o tema).
 const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
-// "#RRGGBB" + opacidade → "#RRGGBBAA"
+const hexRgb = (hex) => hex.match(/\w\w/g).map((x) => parseInt(x, 16));
+const rgbHex = (rgb) => "#" + rgb.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
 const withAlpha = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, "0");
 
-function lerpHex(c0, c1, k) {
-  const a = c0.match(/\w\w/g).map((x) => parseInt(x, 16));
-  const b = c1.match(/\w\w/g).map((x) => parseInt(x, 16));
-  return "#" + a.map((x, j) => Math.round(x + (b[j] - x) * k).toString(16).padStart(2, "0")).join("");
-}
-
-// Escala contínua: stops = [[valor, nomeDoToken], ...]
-function scaleColor(stops, v) {
-  if (v <= stops[0][0]) return token(stops[0][1]);
-  for (let i = 1; i < stops.length; i++) {
-    if (v <= stops[i][0]) {
-      const k = (v - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]);
-      return lerpHex(token(stops[i - 1][1]), token(stops[i][1]), k);
+// Escala contínua a partir de tokens: stops = [[valor, "--token"], ...] → v => [r, g, b]
+function makeScale(stops) {
+  const s = stops.map(([v, t]) => [v, hexRgb(token(t))]);
+  return (v) => {
+    if (v <= s[0][0]) return s[0][1];
+    for (let i = 1; i < s.length; i++) {
+      if (v <= s[i][0]) {
+        const k = (v - s[i - 1][0]) / (s[i][0] - s[i - 1][0]);
+        return s[i - 1][1].map((x, j) => x + (s[i][1][j] - x) * k);
+      }
     }
-  }
-  return token(stops[stops.length - 1][1]);
+    return s[s.length - 1][1];
+  };
 }
 
 /* ---------- Escalas e formatação ---------- */
@@ -42,49 +40,6 @@ const AQI_LEVELS = {
   3: { label: "Moderado", token: "--color-warning" },
   4: { label: "Ruim", token: "--color-critical" },
   5: { label: "Insalubre", token: "--color-critical-strong" },
-};
-
-// Temperatura: frio → quente; vermelho só no calor extremo.
-const TEMP_STOPS = [[15, "--color-temp-cold"], [30, "--color-temp-hot"], [36, "--color-critical"]];
-
-// Umidade: uma só cor (ciano), mais forte quanto mais úmido.
-function humidityColor(v) {
-  const k = Math.min(1, Math.max(0, (v - 30) / 60));
-  return lerpHex(token("--bg-surface"), token("--color-humidity"), 0.3 + 0.7 * k);
-}
-
-const METRICS = {
-  aqi: {
-    label: "Qualidade do ar",
-    value: (r) => r.aqi,
-    color: (v) => token(AQI_LEVELS[v].token),
-    text: (v) => `${v} · ${AQI_LEVELS[v].label}`,
-    legend: () => [
-      [token("--color-air-good"), "1–2 Excelente / Bom"],
-      [token("--color-warning"), "3 Moderado"],
-      [token("--color-critical"), "4 Ruim"],
-      [token("--color-critical-strong"), "5 Insalubre"],
-    ],
-  },
-  temp: {
-    label: "Temperatura",
-    value: (r) => r.temp,
-    color: (v) => scaleColor(TEMP_STOPS, v),
-    text: (v) => `${fmt(v)} °C`,
-    legend: () => [
-      [token("--color-temp-cold"), "≤ 15 °C (frio)"],
-      [scaleColor(TEMP_STOPS, 22.5), "22 °C"],
-      [token("--color-temp-hot"), "30 °C (quente)"],
-      [token("--color-critical"), "≥ 36 °C (calor extremo)"],
-    ],
-  },
-  hum: {
-    label: "Umidade",
-    value: (r) => r.hum,
-    color: humidityColor,
-    text: (v) => `${Math.round(v)} %`,
-    legend: () => [30, 50, 70, 90].map((v) => [humidityColor(v), `${v} %`]),
-  },
 };
 
 const fmt = (v, d = 1) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -122,7 +77,7 @@ function statusChip(station) {
     : `<span class="chip chip-status" style="--c:var(--color-critical)"><i></i>Sem sinal</span>`;
 }
 
-// Leitura antiga (estação sem sinal) fica neutra: não finge que o dado está ativo.
+// Leitura antiga (módulo sem sinal) fica neutra: não finge que o dado está ativo.
 function aqiBadge(aqi, stale = false) {
   const l = AQI_LEVELS[aqi];
   return stale
@@ -148,6 +103,8 @@ function setTheme(theme) {
 /* ---------- Roteamento ---------- */
 
 function cleanup() {
+  activeTimers.forEach(clearInterval);
+  activeTimers = [];
   if (activeMap) { activeMap.remove(); activeMap = null; }
   activeCharts.forEach((c) => c.destroy());
   activeCharts = [];
@@ -156,12 +113,8 @@ function cleanup() {
 function router() {
   cleanup();
   const [, route, param] = (location.hash || "#/mapa").split("/");
-  document.querySelectorAll(".nav a").forEach((a) => {
-    const r = a.dataset.route;
-    a.classList.toggle("active", r === route || (r === "estacoes" && route === "estacao"));
-  });
-  if (route === "estacao" && DataSource.getStation(param)) return renderStation(DataSource.getStation(param));
-  if (route === "estacoes") return renderStationList();
+  document.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("active", a.dataset.route === route));
+  if (route === "estacao") return renderStation(DataSource.getStation(param) || DataSource.getStations()[0]);
   if (route === "sobre") return renderAbout();
   return renderMap();
 }
@@ -171,161 +124,272 @@ window.addEventListener("DOMContentLoaded", () => {
   setTheme(localStorage.getItem("theme") || "dark");
   document.getElementById("theme-toggle").addEventListener("click", () => {
     setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
-    router(); // gráficos e mapa leem os tokens de novo
+    router(); // mapa e gráficos leem os tokens de novo
   });
   router();
 });
 
 /* ---------- Tela: Mapa ---------- */
 
-let mapMetric = "aqi";
+// Camadas do mapa. A COR segue a escala absoluta (semântica da skill);
+// a OPACIDADE "alpha(n, rel)" usa também a posição do valor no momento (rel: 0 = menor
+// valor da região agora, 1 = maior), para os focos se destacarem mesmo com pouca variação.
+const LAYERS = {
+  calor: {
+    label: "Calor", title: "Temperatura",
+    // Escala ajustada ao clima de Feira de Santana (raramente abaixo de 20 °C).
+    stops: [[23, "--color-temp-cold"], [30, "--color-temp-hot"], [35, "--color-critical"]],
+    range: [23, 35], ticks: [23, 27, 30, 35],
+    alpha: (n, rel) => 0.12 + 0.58 * rel, legendAlpha: () => 1,
+    read: (r) => r.temp, fmt: (v) => `${fmt(v)} °C`,
+  },
+  gases: {
+    label: "Gases", title: "Gases (eCO₂)",
+    stops: [[400, "--color-air-good"], [800, "--color-air-good"], [1000, "--color-warning"], [1500, "--color-critical"], [2000, "--color-critical-strong"]],
+    range: [400, 1800], ticks: [400, 1000, 1500],
+    alpha: (n, rel) => 0.08 + 0.3 * n + 0.35 * rel, legendAlpha: () => 1,
+    read: (r) => r.eco2, fmt: (v) => `${Math.round(v)} ppm`,
+  },
+  umidade: {
+    label: "Umidade", title: "Umidade relativa",
+    stops: [[0, "--color-humidity"], [100, "--color-humidity"]],
+    range: [35, 97], ticks: [40, 60, 80, 95],
+    alpha: (n, rel) => 0.05 + 0.3 * n + 0.35 * rel, legendAlpha: (n) => 0.15 + 0.85 * n,
+    read: (r) => r.hum, fmt: (v) => `${Math.round(v)} %`,
+  },
+};
+
+const VIEWS = { campo: "Mapa de calor", pontos: "Pontos", ambos: "Ambos" };
+const mapState = { layer: "calor", view: "campo", t: DataSource.times.length - 1, playing: false };
 
 function renderMap() {
-  const stations = DataSource.getStations();
-  const online = stations.filter(isOnline);
-  const latest = online.map(DataSource.latest);
-  const avgTemp = latest.reduce((s, r) => s + r.temp, 0) / latest.length;
-  const avgHum = latest.reduce((s, r) => s + r.hum, 0) / latest.length;
-  const worst = online.reduce((a, b) => (DataSource.latest(a).aqi >= DataSource.latest(b).aqi ? a : b));
-  const m = METRICS[mapMetric];
-  const offColor = token("--text-secondary");
+  const station = DataSource.getStations()[0];
+  const grid = DataSource.getGrid();
+  const times = DataSource.times;
+  const last = times.length - 1;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  mapState.playing = false;
 
   app.innerHTML = `
     <section class="map-layout">
       <aside class="sidebar">
-        <div class="summary">
-          <div class="summary-item"><span class="muted">Estações online</span><strong>${online.length} de ${stations.length}</strong></div>
-          <div class="summary-item"><span class="muted">Temp. média</span><strong>${fmt(avgTemp)} °C</strong></div>
-          <div class="summary-item"><span class="muted">Umidade média</span><strong>${Math.round(avgHum)} %</strong></div>
-          <div class="summary-item"><span class="muted">Pior qualidade do ar agora</span><strong>${worst.place}</strong>${aqiBadge(DataSource.latest(worst).aqi)}</div>
+        <div class="sidebar-head">
+          <span class="muted small">Região monitorada</span>
+          <h2>${CONFIG.city}</h2>
         </div>
 
-        <div class="segmented" role="tablist">
-          ${Object.entries(METRICS).map(([k, x]) =>
-            `<button data-metric="${k}" class="${k === mapMetric ? "active" : ""}">${x.label}</button>`).join("")}
+        <div class="module-card card" id="module-card"></div>
+
+        <div class="control">
+          <span class="control-label">Camada</span>
+          <div class="segmented" id="layer-switch">
+            ${Object.entries(LAYERS).map(([k, l]) => `<button data-layer="${k}">${l.label}</button>`).join("")}
+          </div>
         </div>
 
-        <ul class="station-list">
-          ${stations.map((s) => {
-            const r = DataSource.latest(s);
-            const on = isOnline(s);
-            const v = m.value(r);
-            return `
-              <li>
-                <a href="#/estacao/${s.id}" class="station-item ${on ? "" : "offline"}" data-id="${s.id}">
-                  <span class="dot" style="background:${on ? m.color(v) : offColor};opacity:${on ? 1 : 0.5}"></span>
-                  <span class="station-text">
-                    <strong>${s.place}</strong>
-                    <span class="muted">${s.name} · ${on ? timeAgo(r.t) : `sem sinal ${timeAgo(r.t)}`}</span>
-                  </span>
-                  <span class="station-value">${on ? m.text(v) : "—"}</span>
-                </a>
-              </li>`;
-          }).join("")}
-        </ul>
+        <div class="control">
+          <span class="control-label">Visualização</span>
+          <div class="segmented" id="view-switch">
+            ${Object.entries(VIEWS).map(([k, l]) => `<button data-view="${k}">${l}</button>`).join("")}
+          </div>
+        </div>
+
+        <div class="control">
+          <span class="control-label">Linha do tempo <b id="time-label"></b></span>
+          <div class="timeline">
+            <button class="play" id="play" aria-label="Reproduzir as últimas 24 horas">▶</button>
+            <input type="range" id="time" min="0" max="${last}" step="1" />
+          </div>
+          <div class="timeline-scale muted"><span>${fmtTime(times[0])} (ontem)</span><span>agora</span></div>
+        </div>
+
+        <div class="summary" id="region-stats"></div>
+
+        <details class="note">
+          <summary>Como este mapa é feito</summary>
+          <p>Há <b>um módulo físico</b> medindo de verdade. O resto do mapa é uma <b>estimativa regional</b> (por enquanto simulada; no futuro, dados abertos como os do Open-Meteo). O painel mistura os dois por interpolação, dando mais peso ao módulo. Cada módulo novo deixa o mapa mais preciso.</p>
+        </details>
       </aside>
 
       <div class="map-wrap">
         <div id="map"></div>
-        <div class="legend">
-          <strong>${m.label}</strong>
-          ${m.legend().map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("")}
-          <span><i style="background:${offColor};opacity:.5"></i>Sem leitura recente</span>
-        </div>
+        <div class="legend" id="legend"></div>
       </div>
     </section>`;
 
-  app.querySelectorAll(".segmented button").forEach((b) =>
-    b.addEventListener("click", () => { mapMetric = b.dataset.metric; cleanup(); renderMap(); }));
+  const $ = (id) => document.getElementById(id);
+
+  /* Painel lateral */
+  function updateSidebar() {
+    const t = mapState.t;
+    const r = station.history[t];
+    const layer = LAYERS[mapState.layer];
+    const isNow = t === last;
+    $("time-label").textContent = isNow ? "agora" : fmtDateTime(times[t]);
+    $("time").value = t;
+    $("play").textContent = mapState.playing ? "❚❚" : "▶";
+
+    $("module-card").innerHTML = `
+      <div class="module-card-head">
+        <span class="module-icon" style="--c:var(--color-air-good)"></span>
+        <div>
+          <strong>${station.name}</strong>
+          <span class="muted small">Sensor físico · ${isNow ? timeAgo(r.t) : fmtTime(r.t)}</span>
+        </div>
+        ${statusChip(station)}
+      </div>
+      <div class="module-readings">
+        <span class="${mapState.layer === "calor" ? "on" : ""}"><small>Temperatura</small><b>${fmt(r.temp)} °C</b></span>
+        <span class="${mapState.layer === "umidade" ? "on" : ""}"><small>Umidade</small><b>${Math.round(r.hum)} %</b></span>
+        <span class="${mapState.layer === "gases" ? "on" : ""}"><small>eCO₂ / TVOC</small><b>${r.eco2} <small>ppm</small> · ${r.tvoc} <small>ppb</small></b></span>
+        <span><small>Qualidade do ar</small>${aqiBadge(r.aqi)}</span>
+      </div>
+      <a href="#/estacao/${station.id}" class="btn btn-small btn-block">Ver detalhes do módulo</a>`;
+
+    const vals = grid.map((g) => layer.read(g.series[t]));
+    const min = Math.min(...vals), max = Math.max(...vals);
+    $("region-stats").innerHTML = `
+      <div class="summary-item"><span class="muted">Mínima estimada</span><strong>${layer.fmt(min)}</strong></div>
+      <div class="summary-item"><span class="muted">Máxima estimada</span><strong>${layer.fmt(max)}</strong></div>
+      <div class="summary-item"><span class="muted">No módulo</span><strong>${layer.fmt(layer.read(r))}</strong></div>`;
+
+    document.querySelectorAll("#layer-switch button").forEach((b) => b.classList.toggle("active", b.dataset.layer === mapState.layer));
+    document.querySelectorAll("#view-switch button").forEach((b) => b.classList.toggle("active", b.dataset.view === mapState.view));
+  }
+
+  /* Legenda com barra de gradiente */
+  function updateLegend() {
+    const l = LAYERS[mapState.layer];
+    const scale = makeScale(l.stops);
+    const [a, b] = l.range;
+    const norm = (v) => (v - a) / (b - a);
+    const samples = Array.from({ length: 12 }, (_, i) => {
+      const v = a + ((b - a) * i) / 11;
+      const [r, g, bl] = scale(v);
+      return `${withAlpha(rgbHex([r, g, bl]), Math.min(1, l.legendAlpha(norm(v))))} ${((i / 11) * 100).toFixed(1)}%`;
+    });
+    $("legend").innerHTML = `
+      <strong>${l.title}</strong>
+      <div class="legend-bar" style="background:linear-gradient(90deg, ${samples.join(", ")})"></div>
+      <div class="legend-ticks">${l.ticks.map((v) => `<span style="left:${norm(v) * 100}%">${l.fmt(v)}</span>`).join("")}</div>
+      <div class="legend-keys">
+        <span><i class="key-module"></i>Módulo físico (medido)</span>
+        ${mapState.view !== "campo" ? `<span><i class="key-point"></i>Ponto estimado</span>` : ""}
+      </div>`;
+  }
+
+  updateSidebar();
+  updateLegend();
 
   if (typeof L === "undefined") {
-    document.getElementById("map").innerHTML = `<div class="placeholder">O mapa precisa de internet para carregar (Leaflet + OpenStreetMap).</div>`;
+    $("map").innerHTML = `<div class="placeholder">O mapa precisa de internet para carregar (Leaflet + OpenStreetMap).</div>`;
     return;
   }
 
-  activeMap = L.map("map").setView(CONFIG.mapCenter, CONFIG.mapZoom);
+  /* Mapa */
+  const map = (activeMap = L.map("map", { zoomControl: true }).setView(CONFIG.mapCenter, CONFIG.mapZoom));
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     maxZoom: 19,
     className: "map-tiles", // filtro do tema: escuro e neutro no dark, dessaturado no light
-  }).addTo(activeMap);
+  }).addTo(map);
+  map.createPane("field").style.zIndex = 350;
 
-  const ring = token("--bg-primary");
-  stations.forEach((s) => {
-    const r = DataSource.latest(s);
-    const on = isOnline(s);
-    const color = on ? m.color(m.value(r)) : offColor;
-    // Mancha hiperlocal ao redor de cada módulo (só para dados ativos).
-    if (on) L.circle([s.lat, s.lng], { radius: 450, stroke: false, fillColor: color, fillOpacity: 0.22 }).addTo(activeMap);
-    const marker = L.circleMarker([s.lat, s.lng], {
-      radius: 10, color: ring, weight: 3, fillColor: color, fillOpacity: on ? 1 : 0.5,
-    }).addTo(activeMap);
-    marker.bindPopup(`
-      <div class="popup">
-        <strong>${s.place}</strong>
-        <div class="muted">${s.name} · ${statusChip(s)}</div>
-        <div class="popup-grid">
-          <span>Ar</span>${aqiBadge(r.aqi, !on)}
-          <span>Temperatura</span><b>${fmt(r.temp)} °C</b>
-          <span>Umidade</span><b>${Math.round(r.hum)} %</b>
-          <span>Atualizado</span><b>${timeAgo(r.t)}</b>
-        </div>
-        <a href="#/estacao/${s.id}" class="btn btn-small">Ver detalhes</a>
-      </div>`);
-    s._marker = marker;
+  const field = new FieldLayer({ pane: "field", cell: 6, animate: !reduceMotion });
+  const pointsLayer = L.layerGroup();
+  const gridMarkers = grid.map((g) => L.circleMarker([g.lat, g.lng], { weight: 1.5, fillOpacity: 0.9 }).addTo(pointsLayer));
+  const moduleMarker = L.marker([station.lat, station.lng], { zIndexOffset: 1000 }).addTo(map);
+  moduleMarker.on("click", () => (location.hash = `#/estacao/${station.id}`));
+
+  function updateMap() {
+    const t = mapState.t;
+    const l = LAYERS[mapState.layer];
+    const scale = makeScale(l.stops);
+    const norm = (v) => Math.min(1, Math.max(0, (v - l.range[0]) / (l.range[1] - l.range[0])));
+    const ring = token("--bg-primary");
+    const r = station.history[t];
+    const moduleValue = l.read(r);
+    const frame = [...grid.map((g) => l.read(g.series[t])), moduleValue];
+    const fMin = Math.min(...frame), fMax = Math.max(...frame);
+    const rel = (v) => (fMax > fMin ? Math.min(1, Math.max(0, (v - fMin) / (fMax - fMin))) : 0.5);
+
+    // Campo contínuo (calor / gases / umidade)
+    const showField = mapState.view !== "pontos";
+    if (showField) {
+      field.setOptions({
+        points: () => [
+          ...grid.map((g) => ({ lat: g.lat, lng: g.lng, value: l.read(g.series[t]) })),
+          { lat: station.lat, lng: station.lng, value: moduleValue, weight: 2 }, // medido: pesa mais
+        ],
+        color: (v) => [...scale(v), l.alpha(norm(v), rel(v))],
+        norm: rel, // as ondas saem dos focos do momento
+      });
+      if (!map.hasLayer(field)) field.addTo(map);
+    } else if (map.hasLayer(field)) {
+      map.removeLayer(field);
+    }
+
+    // Pontos estimados
+    const showPoints = mapState.view !== "campo";
+    if (showPoints) {
+      gridMarkers.forEach((m, i) => {
+        const v = l.read(grid[i].series[t]);
+        m.setStyle({ radius: mapState.view === "ambos" ? 4 : 7, color: ring, fillColor: rgbHex(scale(v)) });
+        m.bindTooltip(`Estimativa: <b>${l.fmt(v)}</b>`, { direction: "top" });
+      });
+      if (!map.hasLayer(pointsLayer)) pointsLayer.addTo(map);
+    } else if (map.hasLayer(pointsLayer)) {
+      map.removeLayer(pointsLayer);
+    }
+
+    // Módulo físico: núcleo + ondas pulsando na cor do valor medido
+    moduleMarker.setIcon(L.divIcon({
+      className: "",
+      iconSize: [22, 22],
+      iconAnchor: [11, 11],
+      html: `<div class="module-marker" style="--c:${rgbHex(scale(moduleValue))}">
+               <span class="pulse"></span><span class="pulse late"></span><span class="core"></span>
+               <span class="module-label"><b>${l.fmt(moduleValue)}</b>${station.name}</span>
+             </div>`,
+    }));
+  }
+
+  updateMap();
+
+  /* Controles */
+  const refreshAll = () => { updateSidebar(); updateLegend(); updateMap(); };
+  $("layer-switch").addEventListener("click", (e) => {
+    if (!e.target.dataset.layer) return;
+    mapState.layer = e.target.dataset.layer;
+    refreshAll();
+  });
+  $("view-switch").addEventListener("click", (e) => {
+    if (!e.target.dataset.view) return;
+    mapState.view = e.target.dataset.view;
+    refreshAll();
+  });
+  $("time").addEventListener("input", (e) => {
+    mapState.t = +e.target.value;
+    updateSidebar(); updateMap();
   });
 
-  // Passar o mouse na lista destaca a estação no mapa.
-  app.querySelectorAll(".station-item").forEach((el) => {
-    const s = DataSource.getStation(el.dataset.id);
-    el.addEventListener("mouseenter", () => s._marker && s._marker.setStyle({ radius: 14 }));
-    el.addEventListener("mouseleave", () => s._marker && s._marker.setStyle({ radius: 10 }));
+  let timer = null;
+  const stop = () => { clearInterval(timer); mapState.playing = false; updateSidebar(); };
+  $("play").addEventListener("click", () => {
+    if (mapState.playing) return stop();
+    mapState.playing = true;
+    if (mapState.t === last) mapState.t = 0;
+    timer = setInterval(() => {
+      mapState.t += 1;
+      if (mapState.t >= last) { mapState.t = last; stop(); }
+      updateSidebar(); updateMap();
+    }, 180);
+    activeTimers.push(timer); // sair da tela também para a reprodução
+    updateSidebar();
   });
 }
 
-/* ---------- Tela: Lista de estações ---------- */
-
-function renderStationList() {
-  const stations = DataSource.getStations();
-  app.innerHTML = `
-    <section class="page">
-      <div class="page-head">
-        <div>
-          <h1>Estações</h1>
-          <p class="muted">Cada módulo acorda do Deep Sleep a cada ${CONFIG.sleepMinutes} minutos, mede e envia os dados.</p>
-        </div>
-      </div>
-      <div class="table-wrap card">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Estação</th><th>Status</th><th>Qualidade do ar</th><th>Temp. média</th>
-              <th>Umidade</th><th>Pressão</th><th>Bateria</th><th>Última leitura</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${stations.map((s) => {
-              const r = DataSource.latest(s);
-              const on = isOnline(s);
-              return `
-                <tr class="${on ? "" : "offline"}" onclick="location.hash='#/estacao/${s.id}'">
-                  <td><strong>${s.place}</strong><div class="muted">${s.name}</div></td>
-                  <td>${statusChip(s)}</td>
-                  <td>${aqiBadge(r.aqi, !on)}</td>
-                  <td>${fmt(r.temp)} °C</td>
-                  <td>${Math.round(r.hum)} %</td>
-                  <td>${fmt(r.press)} hPa</td>
-                  <td>${batteryBar(batteryPct(r.batV))}</td>
-                  <td>${timeAgo(r.t)}</td>
-                </tr>`;
-            }).join("")}
-          </tbody>
-        </table>
-      </div>
-    </section>`;
-}
-
-/* ---------- Tela: Detalhe da estação ---------- */
+/* ---------- Tela: Detalhe do módulo ---------- */
 
 let detailHours = 24;
 
@@ -343,8 +407,8 @@ function renderStation(s) {
       <a href="#/mapa" class="back">← Voltar ao mapa</a>
       <div class="page-head">
         <div>
-          <h1>${s.place}</h1>
-          <p class="muted">${s.name} · ${fmt(s.lat, 4)}, ${fmt(s.lng, 4)} · ${s.alt} m de altitude</p>
+          <h1>${s.name}</h1>
+          <p class="muted">${CONFIG.city} · ${fmt(s.lat, 4)}, ${fmt(s.lng, 4)} · ${s.alt} m de altitude</p>
         </div>
         <div class="head-chips">
           ${statusChip(s)}
@@ -555,7 +619,7 @@ function renderAbout() {
   app.innerHTML = `
     <section class="page about">
       <h1>Monitoramento cidadão da qualidade do ar</h1>
-      <p class="lead">Módulos de baixo custo e código aberto, espalhados pelo bairro, que geram um mapa hiperlocal da qualidade do ar e do clima.</p>
+      <p class="lead">Módulo de baixo custo e código aberto que mede o ar e o clima em ${CONFIG.city.replace(" · ", ", ")}, e um mapa que mostra a região ao redor.</p>
 
       <div class="card">
         <h2>O problema</h2>
@@ -566,12 +630,17 @@ function renderAbout() {
       <ol class="flow">
         <li><span>1</span><b>Acorda</b><small>O ESP32 sai do Deep Sleep a cada ${CONFIG.sleepMinutes} min</small></li>
         <li><span>2</span><b>Mede</b><small>Lê os sensores e calcula a média das três temperaturas</small></li>
-        <li><span>3</span><b>Envia</b><small>Manda a leitura com data e hora para a nuvem</small></li>
+        <li><span>3</span><b>Envia</b><small>Manda a leitura com data e hora para a nuvem via Wi-Fi</small></li>
         <li><span>4</span><b>Dorme</b><small>Volta ao Deep Sleep para poupar a bateria</small></li>
-        <li><span>5</span><b>Mostra</b><small>Este painel exibe o mapa e o histórico para a comunidade</small></li>
+        <li><span>5</span><b>Mostra</b><small>O painel junta a leitura com a estimativa regional no mapa</small></li>
       </ol>
 
-      <h2>Hardware de cada módulo</h2>
+      <div class="card">
+        <h2>Um módulo hoje, uma rede amanhã</h2>
+        <p>O protótipo tem <b>um módulo físico</b>. Para o mapa não ficar vazio, o painel combina a medição do módulo com uma estimativa regional (dados abertos de modelos meteorológicos e de poluição). O sistema já aceita vários módulos: cada novo módulo montado pela comunidade entra no mapa e deixa a estimativa mais precisa.</p>
+      </div>
+
+      <h2>Hardware do módulo</h2>
       <div class="hw-grid">
         <div class="card"><b><i></i>ESP32 DevKit (WROOM-32)</b><p>Microcontrolador com Wi-Fi e modo Deep Sleep.</p></div>
         <div class="card"><b><i style="--c:var(--color-air-good)"></i>ENS160 + AHT21</b><p>Qualidade do ar (índice 1 a 5, eCO₂ e TVOC), temperatura e umidade.</p></div>

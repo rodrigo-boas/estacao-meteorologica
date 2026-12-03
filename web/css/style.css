@@ -63,7 +63,7 @@ h3 { font-size: 0.95rem; margin: 0 0 10px; font-weight: 600; }
 /* ---------- Barra superior ---------- */
 
 .topbar {
-  position: sticky; top: 0; z-index: 1000;
+  position: sticky; top: 0; z-index: 1100; /* acima dos controles do Leaflet (1000) */
   height: var(--topbar);
   display: flex; align-items: center; gap: 28px;
   padding: 0 24px;
@@ -176,21 +176,42 @@ h3 { font-size: 0.95rem; margin: 0 0 10px; font-weight: 600; }
 }
 .summary-item .muted { font-size: 0.78rem; }
 .summary-item strong { font-size: 1.05rem; }
-.summary-item:last-child { grid-column: 1 / -1; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; }
-.summary-item:last-child .muted { width: 100%; }
+.summary-item strong { font-size: 0.98rem; }
 
-.station-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.station-item { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; }
-.station-item:hover { background: var(--hover); }
-.station-item.offline .station-text strong,
-.station-item.offline .station-value { color: var(--text-secondary); }
-.station-item .dot {
-  width: 12px; height: 12px; border-radius: 50%; flex: none;
-  box-shadow: 0 0 0 3px var(--bg-surface), 0 0 0 4px var(--border-subtle);
+.sidebar-head h2 { margin: 2px 0 0; font-size: 1.25rem; }
+
+.module-card { padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--bg-primary); box-shadow: none; }
+.module-card-head { display: flex; align-items: center; gap: 10px; }
+.module-card-head > div { flex: 1; display: flex; flex-direction: column; }
+.module-icon {
+  width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent);
 }
-.station-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.station-text .muted { font-size: 0.8rem; }
-.station-value { font-weight: 600; font-size: 0.88rem; white-space: nowrap; }
+.module-readings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.module-readings > span { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.module-readings small { color: var(--text-secondary); font-size: 0.75rem; }
+.module-readings b { font-size: 1rem; }
+.module-readings b small { font-weight: 500; }
+.module-readings span.on b { text-decoration: underline; text-decoration-color: var(--border-subtle); text-underline-offset: 4px; }
+.btn-block { display: block; text-align: center; }
+
+.control { display: flex; flex-direction: column; gap: 6px; }
+.control-label { font-size: 0.78rem; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.control-label b { color: var(--text-primary); text-transform: none; letter-spacing: 0; margin-left: 4px; }
+
+.timeline { display: flex; align-items: center; gap: 10px; }
+.play {
+  width: 36px; height: 36px; border-radius: 50%; flex: none; cursor: pointer; font-size: 0.8rem;
+  border: 1px solid var(--border-subtle); background: var(--bg-primary); color: var(--text-primary);
+}
+.play:hover { background: var(--hover); }
+.timeline input[type="range"] { flex: 1; accent-color: var(--text-primary); }
+.timeline-scale { display: flex; justify-content: space-between; font-size: 0.72rem; padding-left: 46px; }
+
+.note { font-size: 0.85rem; color: var(--text-secondary); border-top: 1px solid var(--border-subtle); padding-top: 12px; }
+.note summary { cursor: pointer; color: var(--text-primary); font-weight: 500; }
+.note p { margin: 8px 0 0; }
+.note b { color: var(--text-primary); font-weight: 600; }
 
 .map-wrap { position: relative; background: var(--bg-primary); }
 #map { position: absolute; inset: 0; background: var(--bg-primary); }
@@ -201,8 +222,39 @@ h3 { font-size: 0.95rem; margin: 0 0 10px; font-weight: 600; }
   border: 1px solid var(--border-subtle); border-radius: 10px; box-shadow: var(--shadow);
   padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem;
 }
-.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
-.legend-note { margin-top: 4px; font-size: 0.72rem; }
+.legend { width: 260px; gap: 6px; }
+.legend-bar { height: 10px; border-radius: 999px; border: 1px solid var(--border-subtle); }
+.legend-ticks { position: relative; height: 14px; margin: 0 8px; font-size: 0.7rem; color: var(--text-secondary); }
+.legend-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.legend-keys { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; color: var(--text-secondary); font-size: 0.75rem; }
+.legend-keys i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.key-module { background: var(--text-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-primary) 25%, transparent); }
+.key-point { border: 2px solid var(--text-secondary); }
+
+/* Marcador do módulo físico: núcleo + duas ondas pulsando na cor do valor medido */
+.module-marker { position: relative; width: 22px; height: 22px; }
+.module-marker .core {
+  position: absolute; inset: 3px; border-radius: 50%; background: var(--c);
+  border: 3px solid var(--bg-primary); box-shadow: 0 0 0 2px var(--c);
+}
+.module-marker .pulse {
+  position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--c);
+  animation: pulse 2.4s ease-out infinite;
+}
+.module-marker .pulse.late { animation-delay: 1.2s; }
+@keyframes pulse {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(4.2); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .module-marker .pulse { animation: none; opacity: 0; } }
+.module-label {
+  position: absolute; left: 30px; top: 50%; transform: translateY(-50%);
+  display: flex; flex-direction: column; white-space: nowrap; line-height: 1.15;
+  padding: 4px 9px; border-radius: 8px; font-size: 0.72rem; color: var(--text-secondary);
+  background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: var(--shadow);
+}
+.module-label b { color: var(--text-primary); font-size: 0.92rem; }
+.leaflet-marker-icon { cursor: pointer; }
 
 /* Leaflet nos tokens do tema */
 .leaflet-container { font: inherit; }

@@ -1,6 +1,6 @@
 # Monitoramento Cidadão de Qualidade do Ar
 
-Projeto de IoT (Projeto 08 · Meteorologia e clima): módulos autônomos, de baixo custo e código aberto, que geram um mapa hiperlocal da qualidade do ar e do clima. Cada módulo acorda do Deep Sleep em intervalos programados, lê os sensores, calcula a média de três temperaturas, envia os dados para a nuvem e volta a dormir.
+Projeto de IoT (Projeto 08 · Meteorologia e clima) em **Feira de Santana (BA)**: módulos autônomos, de baixo custo e código aberto, que geram um mapa hiperlocal da qualidade do ar e do clima. O protótipo tem **um módulo físico**. Cada módulo acorda do Deep Sleep em intervalos programados, lê os sensores, calcula a média de três temperaturas, envia os dados para a nuvem e volta a dormir.
 
 **Docente:** Yanes Costa Nascimento
 **Alunos:** Euzebio Souza, Rodrigo Miranda, Juan Souza e Lucas Augusto
@@ -24,6 +24,7 @@ Projeto de IoT (Projeto 08 · Meteorologia e clima): módulos autônomos, de bai
 - **DHT22 + MQ2 → ENS160 + AHT21:** um só módulo I²C mede umidade, temperatura e qualidade do ar. Ele gasta bem menos energia que o MQ2, que precisa de aquecimento.
 - **LoRaWAN → Wi-Fi:** o ESP32 comprado não tem rádio LoRa.
 - **Supercapacitor → bateria de lítio recarregável.**
+- **Vários módulos → um módulo (protótipo):** o mapa combina a medição do módulo com uma estimativa regional (por enquanto simulada; no futuro, dados abertos como o Open-Meteo). O sistema continua aceitando mais módulos.
 - As três temperaturas da média passam a vir do **AHT21, do BMP180 e do DS18B20**.
 
 ## Estrutura
@@ -44,7 +45,8 @@ Depois acesse http://localhost:8080. O mapa (Leaflet + OpenStreetMap) e os gráf
 
 ### Telas
 
-- **Mapa:** módulos coloridos por qualidade do ar, temperatura ou umidade, com uma lista lateral e um resumo da região.
-- **Estações:** tabela com status, leituras atuais e bateria de cada módulo.
-- **Detalhe da estação:** leituras atuais, as três temperaturas e a média, gráficos de 6/12/24 h, últimas leituras e exportação em CSV.
+- **Mapa:** campo contínuo e animado ("ondas") de **calor**, **gases (eCO₂)** ou **umidade** sobre Feira de Santana. A visualização pode ser **Mapa de calor**, **Pontos** ou **Ambos**, e a **linha do tempo** reproduz as últimas 24 h. O módulo físico aparece com o valor medido.
+- **Módulo:** leituras atuais, as três temperaturas e a média, bateria e Wi-Fi, gráficos de 6/12/24 h, últimas leituras e exportação em CSV.
 - **Sobre o projeto:** problema, funcionamento, hardware e ODS 11 e 13.
+
+As cores seguem a skill [`weather-dashboard-ui`](.claude/skills/weather-dashboard-ui/SKILL.md) (dark mode padrão, com botão para o tema claro).
