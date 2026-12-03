@@ -33,9 +33,9 @@ const CONFIG = {
   gridSpanDeg: 0.06, // ± graus em volta do centro (~6,5 km)
 };
 
-// O módulo físico. Troque as coordenadas pelo local onde ele vai ficar.
+// O módulo físico, no bairro Queimadinha (coordenada aproximada do bairro).
 const STATIONS = [
-  { id: "m01", name: "Módulo 01", place: "Protótipo", lat: -12.2560, lng: -38.9610, alt: CONFIG.altitude },
+  { id: "m01", name: "Módulo 01", place: "Queimadinha", lat: -12.2445, lng: -38.9620, alt: CONFIG.altitude },
 ];
 
 /* ---------- Utilidades ---------- */

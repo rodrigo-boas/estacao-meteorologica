@@ -234,7 +234,7 @@ function renderMap() {
         <span class="module-icon" style="--c:var(--color-air-good)"></span>
         <div>
           <strong>${station.name}</strong>
-          <span class="muted small">Sensor físico · ${isNow ? timeAgo(r.t) : fmtTime(r.t)}</span>
+          <span class="muted small">${station.place} · sensor físico · ${isNow ? timeAgo(r.t) : fmtTime(r.t)}</span>
         </div>
         ${statusChip(station)}
       </div>
@@ -349,7 +349,7 @@ function renderMap() {
       iconAnchor: [11, 11],
       html: `<div class="module-marker" style="--c:${rgbHex(scale(moduleValue))}">
                <span class="pulse"></span><span class="pulse late"></span><span class="core"></span>
-               <span class="module-label"><b>${l.fmt(moduleValue)}</b>${station.name}</span>
+               <span class="module-label"><b>${l.fmt(moduleValue)}</b>${station.name} · ${station.place}</span>
              </div>`,
     }));
   }
@@ -408,7 +408,7 @@ function renderStation(s) {
       <div class="page-head">
         <div>
           <h1>${s.name}</h1>
-          <p class="muted">${CONFIG.city} · ${fmt(s.lat, 4)}, ${fmt(s.lng, 4)} · ${s.alt} m de altitude</p>
+          <p class="muted">${s.place}, ${CONFIG.city} · ${fmt(s.lat, 4)}, ${fmt(s.lng, 4)} · ${s.alt} m de altitude</p>
         </div>
         <div class="head-chips">
           ${statusChip(s)}
