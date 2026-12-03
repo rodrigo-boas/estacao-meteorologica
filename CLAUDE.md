@@ -49,6 +49,29 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
 - O grupo aprovou as telas. Não mude o layout sem pedido.
 - Dados reais ainda não existem. Quando chegarem, troque só a fonte de dados (`DataSource`) e mantenha o formato do JSON que o firmware envia (`id`, `t`, `tAht`, `tBmp`, `tDs`, `temp`, `hum`, `press`, `aqi`, `eco2`, `tvoc`, `batV`, `rssi`, `ciclo`…).
 
+## API pública e hospedagem
+
+- **Ideia do projeto:** um mapa único e público, sem login para ver. Qualquer pessoa pode cadastrar a sua estação pela API e ela aparece no mesmo mapa.
+- **Hospedagem:** Vercel, no endereço https://estacao-meteorologica-five.vercel.app.
+  - Cada push na `main` publica o site e a API automaticamente.
+  - O `vercel.json` publica `web/` como site e `api/*.py` como funções.
+- **Banco:** Firestore do projeto Firebase `estacao-meteorolog`, em modo de produção.
+  - Ninguém acessa o banco direto; só a API, pela conta de serviço.
+  - Estrutura: `estacoes/{id}` (dados e última leitura) e `estacoes/{id}/leituras/{auto}`.
+- **Rotas** em `api/`, todas em Python (não há Node instalado na máquina):
+  - `GET /api/estacoes`: lista as estações, com cache de 60 s na CDN;
+  - `POST /api/estacoes`: cadastra uma estação e devolve o id e a chave, que aparece uma vez só (o banco guarda só o hash);
+  - `POST /api/leituras`: recebe a leitura, com `Authorization: Bearer <chave>`, no mesmo JSON do firmware;
+  - `GET /api/historico?id=&horas=` ou `/api/estacoes/<id>/historico`: histórico de até 7 dias.
+- **Limites do plano gratuito do Firestore:** 50 mil leituras e 20 mil escritas por dia.
+  - Mantenha o cache das rotas GET.
+  - Mantenha o intervalo mínimo entre leituras (`INTERVALO_MINIMO_S`).
+  - Nunca faça o site ler o banco direto.
+- **Segredos (nunca no repositório nem no chat):**
+  - a chave do Firebase fica na variável `FIREBASE_SERVICE_ACCOUNT` da Vercel e em `R:\secrets\estacao-meteorologica\firebase-secret.json`;
+  - a chave da estação `m01` fica em `R:\secrets\estacao-meteorologica\m01-chave.json`.
+- **Teste local:** um ambiente Python com `firebase-admin`, subindo cada `api/*.py` com `http.server`. Use uma estação de teste e apague os dados dela no fim.
+
 ## Firmware e Wokwi
 
 - **Sempre C++, nunca MicroPython.**

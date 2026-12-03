@@ -32,6 +32,19 @@ Projeto de IoT (Projeto 08 · Meteorologia e clima) em **Feira de Santana (BA)**
 - [`web/`](web/): painel web com o mapa, as estações e o histórico. **Por enquanto usa dados simulados** ([`web/js/mock-data.js`](web/js/mock-data.js)).
 - [`wokwi/`](wokwi/): firmware do ESP32 em C++ e simulação no Wokwi (circuito completo + Custom Chip do ENS160/AHT21).
 
+## Site e API pública
+
+O painel está no ar em **https://estacao-meteorologica-five.vercel.app**. O mapa é público e não precisa de conta. Qualquer pessoa pode montar uma estação, cadastrá-la pela API e aparecer no mesmo mapa.
+
+| Rota | O que faz |
+|---|---|
+| `GET /api/estacoes` | Lista as estações com a última leitura |
+| `POST /api/estacoes` | Cadastra uma estação: `{"nome", "local", "lat", "lng", "alt"?, "id"?}`. Devolve o `id` e a `chave` (guarde a chave, ela só aparece uma vez) |
+| `POST /api/leituras` | Envia uma leitura com o cabeçalho `Authorization: Bearer <chave>`. Corpo: `{"id", "temp", "hum", "press", "aqi", "eco2", "tvoc", ...}` |
+| `GET /api/estacoes/<id>/historico?horas=24` | Leituras das últimas horas (até 168) |
+
+A API recusa valores fora das faixas físicas e aceita no máximo uma leitura a cada 10 s por estação. Os dados ficam no Firestore e as funções rodam na Vercel (pasta [`api/`](api/)).
+
 ## Como abrir o painel web
 
 Abra `web/index.html` no navegador, ou rode um servidor local:
