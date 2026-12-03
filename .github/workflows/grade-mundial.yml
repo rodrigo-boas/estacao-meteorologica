@@ -1,0 +1,38 @@
+# Atualiza a grade mundial do mapa de calor (Open-Meteo) a cada 6 horas.
+# O arquivo vai para a branch "dados" (só com o mundo.json, sem histórico),
+# e o site lê de raw.githubusercontent.com. Assim não gasta função da Vercel,
+# nem leitura do Firestore, nem deploy a cada atualização.
+name: Grade mundial
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: grade-mundial
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Buscar a grade no Open-Meteo
+        run: python scripts/gerar_mundo.py "$RUNNER_TEMP/mundo.json"
+      - name: Publicar na branch dados
+        run: |
+          mkdir publicar && cd publicar
+          git init -q -b dados
+          cp "$RUNNER_TEMP/mundo.json" .
+          git add mundo.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Grade mundial $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" dados

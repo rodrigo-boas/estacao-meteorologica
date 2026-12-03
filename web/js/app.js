@@ -216,6 +216,7 @@ function renderMap() {
   let estacoes = [];
   let externas = [];
   let grid = [];
+  let mundo = []; // grade mundial do Open-Meteo (só "agora", sem linha do tempo)
   let times = [];
   let last = 0;
   let carregando = true;
@@ -284,7 +285,7 @@ function renderMap() {
           <summary>Como este mapa é feito</summary>
           <p><b>Estações reais</b> medem com sensores de verdade. <b>Estações simuladas</b> vêm de simulações (como o Wokwi) ou de testes, e aparecem com o selo "Simulada" e contorno tracejado.</p>
           <p><b>Estações externas</b> são de redes abertas de cidadãos (Sensor.Community e openSenseMap): medem de verdade, mas não são cadastradas aqui. Aparecem como quadrados e abrem a página da rede de origem.</p>
-          <p>Enquanto há poucas estações, uma <b>estimativa regional</b> preenche o mapa. Ela vem dos modelos de previsão do <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>: <b>não é medição</b>. O mapa de calor mistura as estações (com mais peso) e a estimativa. Escolha <b>Só reais</b> para ver apenas o que foi medido de verdade.</p>
+          <p>Enquanto há poucas estações, uma <b>estimativa</b> preenche o mapa: uma grade fina em Feira (24 h, hora a hora) e uma grade larga no mundo todo (agora, atualizada a cada 6 h). Ela vem dos modelos de previsão do <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>: <b>não é medição</b>. O mapa de calor mistura as estações (com mais peso) e a estimativa. Escolha <b>Só reais</b> para ver apenas o que foi medido de verdade.</p>
         </details>
       </aside>
 
@@ -315,7 +316,9 @@ function renderMap() {
       .map((s) => ({ lat: s.lat, lng: s.lng, value: valor(s), weight: 2 })); // medido: pesa mais
     const gr = usaEstimativa() ? grid.filter((g) => temValor(valorGrade(g)))
       .map((g) => ({ lat: g.lat, lng: g.lng, value: valorGrade(g) })) : [];
-    return [...gr, ...est];
+    const mu = usaEstimativa() && tAgora() === last ? mundo.filter((m) => temValor(layerNow().read(m)))
+      .map((m) => ({ lat: m.lat, lng: m.lng, value: layerNow().read(m), reachKm: m.reachKm, fadeKm: m.fadeKm })) : [];
+    return [...mu, ...gr, ...est];
   }
 
   /* Painel lateral */
@@ -407,7 +410,7 @@ function renderMap() {
         ${mapState.fonte !== "reais" ? `<span><i class="key-sim"></i>Estação simulada</span>` : ""}
         ${usaExternas() ? `<span><i class="key-ext"></i>Estação de outra rede (medida)</span>` : ""}
         ${usaEstimativa() && mapState.view !== "campo" ? `<span><i class="key-point"></i>Ponto da estimativa (modelo, não medido)</span>` : ""}
-        <span class="legend-note">${usaEstimativa() ? "Mapa de calor: estações + estimativa do Open-Meteo" : "Mapa de calor: só estações que medem de verdade"}</span>
+        <span class="legend-note">${usaEstimativa() ? "Mapa de calor: estações + estimativa do Open-Meteo (Feira e mundo)" : "Mapa de calor: só estações que medem de verdade"}</span>
       </div>`;
   }
 
@@ -623,6 +626,9 @@ function renderMap() {
   Api.externas()
     .then((lista) => aplicar(() => { externas = lista.filter((s) => s.ultima); }))
     .catch((e) => aplicar(() => { erroExternas = true; console.warn("Externas:", e.message); }));
+  Api.mundo()
+    .then((m) => aplicar(() => { mundo = m.pontos; }))
+    .catch((e) => console.warn("Grade mundial:", e.message)); // sem ela, o campo fica só perto dos pontos
   Api.estimativa()
     .then((e) => aplicar(() => {
       grid = e.grid; times = e.times; last = Math.max(0, times.length - 1); estimativaPronta = true;

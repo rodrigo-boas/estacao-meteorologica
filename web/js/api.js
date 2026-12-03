@@ -5,6 +5,7 @@
  */
 
 const API_PUBLICA = "https://estacao-meteorologica-five.vercel.app";
+const GRADE_MUNDIAL = "https://raw.githubusercontent.com/rodrigo-boas/estacao-meteorologica/dados/mundo.json";
 const API_BASE = ["localhost", "127.0.0.1", ""].includes(location.hostname) ? API_PUBLICA : "";
 
 const comData = (leitura) => (leitura ? { ...leitura, t: new Date(leitura.t) } : null);
@@ -55,6 +56,21 @@ const Api = {
           : `https://maps.sensor.community/#14/${e.lat}/${e.lng}`,
       };
     });
+  }),
+
+  // Grade mundial do Open-Meteo (gerada a cada 6 h pelo GitHub Actions, branch "dados").
+  // Cada ponto alcança centenas de km, para o mapa de calor cobrir o mundo todo.
+  mundo: emCache(1800000, async () => {
+    const resposta = await fetch(GRADE_MUNDIAL);
+    if (!resposta.ok) throw new Error(`Grade mundial: erro ${resposta.status}`);
+    const corpo = await resposta.json();
+    return {
+      geradoEm: new Date(corpo.geradoEm),
+      pontos: [
+        ...corpo.clima.map(([lat, lng, temp, hum]) => ({ lat, lng, temp, hum, reachKm: 500, fadeKm: 400 })),
+        ...corpo.ar.map(([lat, lng, eco2]) => ({ lat, lng, eco2, reachKm: 1000, fadeKm: 800 })),
+      ],
+    };
   }),
 
   // Estimativa regional do Open-Meteo: { times: [Date], grid: [{ lat, lng, series: [{ temp, hum, eco2 }] }] }.

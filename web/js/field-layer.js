@@ -10,12 +10,12 @@
  * 3. Anima "ondas" (faixas que se movem dos focos para fora), como isolinhas vivas.
  *
  * Opções:
- *   points():  [{ lat, lng, value, weight? }]
+ *   points():  [{ lat, lng, value, weight?, reachKm?, fadeKm? }]
  *   color(v):  [r, g, b, alpha 0..1]
  *   norm(v):   valor normalizado 0..1 (usado nas ondas)
  *   cell:      tamanho da célula em px (menor = mais detalhe, mais lento)
- *   reachKm:   até esta distância do ponto mais próximo o campo aparece inteiro
- *   fadeKm:    depois dela, o campo some aos poucos nesta distância (não inventa dado longe)
+ *   reachKm:   alcance padrão: até esta distância o ponto pesa inteiro (cada ponto pode ter o seu)
+ *   fadeKm:    depois dela, o peso e o campo somem aos poucos nesta distância (não inventa dado longe)
  *   smoothDeg: suavização (em graus); evita "alvos" em volta de cada ponto
  *   animate:   liga/desliga as ondas
  */
@@ -64,29 +64,37 @@ const FieldLayer = L.Layer.extend({
     const s2 = map.latLngToContainerPoint([c0.lat, c0.lng + this.opts.smoothDeg]).distanceTo(map.latLngToContainerPoint(c0)) ** 2;
 
     // Quilômetros convertidos para pixels no zoom atual (1° de latitude ≈ 111 km).
-    const pxKm = map.latLngToContainerPoint([c0.lat + 1 / 111, c0.lng]).distanceTo(map.latLngToContainerPoint(c0));
-    const reach = this.opts.reachKm * pxKm;
-    const fadeLen = Math.max(1, this.opts.fadeKm * pxKm);
-    const longe2 = (reach + fadeLen) ** 2;
+    // map.project não arredonda (latLngToContainerPoint arredonda e daria 0 com o mapa afastado).
+    const z = map.getZoom();
+    const pxKm = map.project([c0.lat + 1, c0.lng], z).distanceTo(map.project(c0, z)) / 111;
 
-    // Só entram os pontos perto da tela, guardados numa grade de "baldes" do tamanho do
-    // alcance: cada célula olha só os baldes vizinhos (com milhares de estações no mundo,
-    // olhar todas para cada célula travaria o mapa).
-    const alcance = reach + fadeLen;
-    const balde = Math.max(alcance, 32);
-    const baldes = new Map();
+    // Cada ponto tem um alcance: até "reach" pesa inteiro e, nos "fade" seguintes, o peso
+    // cai suave até zero (sem degrau na borda). Estações alcançam poucos km; a grade
+    // mundial alcança centenas, e assim o campo cobre o mundo e se mistura com as estações.
+    // Os pontos ficam em grades de "baldes" (uma por alcance): cada célula só olha os
+    // baldes vizinhos, senão milhares de estações travariam o mapa.
+    const indices = new Map();
     this.opts.points().forEach((p) => {
+      const rKm = p.reachKm ?? this.opts.reachKm, fKm = p.fadeKm ?? this.opts.fadeKm;
+      const reach = rKm * pxKm, fadeLen = Math.max(1, fKm * pxKm), alcance = reach + fadeLen;
       const c = map.latLngToContainerPoint([p.lat, p.lng]);
       if (c.x < -alcance || c.y < -alcance || c.x > size.x + alcance || c.y > size.y + alcance) return;
-      const k = Math.floor(c.x / balde) + "," + Math.floor(c.y / balde);
-      if (!baldes.has(k)) baldes.set(k, []);
-      baldes.get(k).push({ x: c.x, y: c.y, v: p.value, w: p.weight || 1 });
+      const chave = rKm + "/" + fKm;
+      if (!indices.has(chave)) indices.set(chave, { balde: Math.max(alcance, 32), baldes: new Map() });
+      const ind = indices.get(chave);
+      const k = Math.floor(c.x / ind.balde) + "," + Math.floor(c.y / ind.balde);
+      if (!ind.baldes.has(k)) ind.baldes.set(k, []);
+      ind.baldes.get(k).push({ x: c.x, y: c.y, v: p.value, w: p.weight || 1, reach, fadeLen });
     });
+    const grupos = [...indices.values()];
     const vizinhos = (px, py) => {
-      const bx = Math.floor(px / balde), by = Math.floor(py / balde), lista = [];
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-        const b = baldes.get(bx + dx + "," + (by + dy));
-        if (b) lista.push(...b);
+      const lista = [];
+      for (const { balde, baldes } of grupos) {
+        const bx = Math.floor(px / balde), by = Math.floor(py / balde);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+          const b = baldes.get(bx + dx + "," + (by + dy));
+          if (b) for (const p of b) lista.push(p);
+        }
       }
       return lista;
     };
@@ -97,22 +105,24 @@ const FieldLayer = L.Layer.extend({
       const py = (j + 0.5) * cell;
       for (let i = 0; i < w; i++) {
         const px = (i + 0.5) * cell;
-        let num = 0, den = 0, exact = null, perto2 = Infinity;
+        let num = 0, den = 0, cobre = 0;
         const pts = vizinhos(px, py);
         for (let k = 0; k < pts.length; k++) {
           const p = pts[k];
           const dx = px - p.x, dy = py - p.y;
           const d2 = dx * dx + dy * dy;
-          if (d2 < perto2) perto2 = d2;
-          if (d2 < 1 && !s2) { exact = p.v; break; }
-          const wt = p.w / (d2 + s2);
+          const d = Math.sqrt(d2);
+          const taper = d <= p.reach ? 1 : 1 - (d - p.reach) / p.fadeLen;
+          if (taper <= 0) continue;
+          if (taper > cobre) cobre = taper;
+          const wt = (p.w * taper) / (d2 + s2 + 1e-6);
           num += wt * p.v;
           den += wt;
         }
         const idx = j * w + i;
-        values[idx] = exact ?? (den ? num / den : 0);
+        values[idx] = den ? num / den : 0;
         // Longe de todos os pontos, o campo some aos poucos (não inventa dado longe).
-        fade[idx] = perto2 >= longe2 ? 0 : Math.min(1, Math.max(0, 1 - (Math.sqrt(perto2) - reach) / fadeLen));
+        fade[idx] = cobre;
       }
     }
     this._grid = { w, h, values, fade };

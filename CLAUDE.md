@@ -72,6 +72,7 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
   - `GET /api/historico?id=&horas=` ou `/api/estacoes/<id>/historico`: histórico de até 7 dias;
   - `GET /api/externas`: estações de redes abertas, sem banco, cache de 10 min. Sensor.Community no mundo todo (~10 mil, do `data.json` público deles) e openSenseMap só no Brasil (a API deles não devolve o mundo com valores a tempo). Resposta em linhas compactas; o painel desenha essas estações no canvas (`SquareMarker`), nunca uma `div` por estação;
   - `GET /api/estimativa`: grade de 5 × 5 pontos do Open-Meteo (temperatura, umidade e CO₂) das últimas 24 h, sem banco, cache de 1 h.
+- **Grade mundial** (para o mapa de calor cobrir o mundo): `scripts/gerar_mundo.py` roda no GitHub Actions (`.github/workflows/grade-mundial.yml`) a cada 6 h e publica `mundo.json` na branch `dados` (sem histórico, force-push). O site lê de `raw.githubusercontent.com`. Não vira função da Vercel porque o Open-Meteo limita 600 chamadas por minuto e a grade tem ~2.190 pontos (o script vai a 500 por minuto, ~5 min).
 - **Fontes externas:** só as que não pedem chave nem conta (o usuário não quer a WAQI nem a OpenAQ). O Open-Meteo permite 10 mil chamadas por dia e cada ponto da grade conta como uma: não aumente a grade nem diminua o cache sem conferir isso.
 - **Limites do plano gratuito do Firestore:** 50 mil leituras e 20 mil escritas por dia.
   - Mantenha o cache das rotas GET.
