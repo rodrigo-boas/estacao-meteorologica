@@ -20,4 +20,5 @@ secrets.h
 Thumbs.db
 
 # Claude Code (local)
-.claude/
+.claude/*
+!.claude/skills/
