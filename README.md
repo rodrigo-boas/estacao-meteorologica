@@ -1,19 +1,50 @@
-# Estação Meteorológica IoT
+# Monitoramento Cidadão de Qualidade do Ar
 
-Projeto de IoT com ESP32 para monitoramento ambiental.
+Projeto de IoT (Projeto 08 · Meteorologia e clima): módulos autônomos, de baixo custo e código aberto, que geram um mapa hiperlocal da qualidade do ar e do clima. Cada módulo acorda do Deep Sleep em intervalos programados, lê os sensores, calcula a média de três temperaturas, envia os dados para a nuvem e volta a dormir.
 
-## Componentes
+**Docente:** Yanes Costa Nascimento
+**Alunos:** Euzebio Souza, Rodrigo Miranda, Juan Souza e Lucas Augusto
 
-- ESP32 DevKit (WROOM-32)
-- BMP280 — pressão, altitude e temperatura
-- ENS160 + AHT21 — qualidade do ar (eCO2/TVOC), temperatura e umidade
-- DS18B20 (cabo à prova d'água) — temperatura
-- Bateria 3,7 V + módulo TP4056 (carregamento) + MT3608 (elevador de tensão)
+## Hardware
 
-## Estrutura (planejada)
+| Peça | Função |
+|---|---|
+| ESP32 DevKit (WROOM-32) | Microcontrolador com Wi-Fi e Deep Sleep |
+| ENS160 + AHT21 (I²C) | Qualidade do ar (índice 1–5, eCO₂, TVOC), temperatura e umidade |
+| BMP180 (I²C) | Pressão atmosférica e temperatura |
+| DS18B20 à prova d'água (1-Wire) | Temperatura no ponto externo |
+| Bateria de lítio 3,7 V 2600 mAh | Alimentação |
+| TP4056 (USB-C) | Carregamento da bateria |
+| MT3608 | Elevador de tensão |
+| Chave gangorra KCD1-101 | Liga/desliga |
+| Capacitores 470 µF, resistores, protoboard e jumpers | Montagem |
 
-- `firmware/` — código do ESP32
-- `wokwi/` — simulação no Wokwi (`diagram.json` e custom chips)
-- `web/` — aplicação web
+### Mudanças em relação à proposta original
 
-> Em desenvolvimento.
+- **DHT22 + MQ2 → ENS160 + AHT21:** um só módulo I²C mede umidade, temperatura e qualidade do ar. Ele gasta bem menos energia que o MQ2, que precisa de aquecimento.
+- **LoRaWAN → Wi-Fi:** o ESP32 comprado não tem rádio LoRa.
+- **Supercapacitor → bateria de lítio recarregável.**
+- As três temperaturas da média passam a vir do **AHT21, do BMP180 e do DS18B20**.
+
+## Estrutura
+
+- [`web/`](web/): painel web com o mapa, as estações e o histórico. **Por enquanto usa dados simulados** ([`web/js/mock-data.js`](web/js/mock-data.js)).
+- `firmware/`: código do ESP32 (a fazer).
+- `wokwi/`: simulação no Wokwi (a fazer).
+
+## Como abrir o painel web
+
+Abra `web/index.html` no navegador, ou rode um servidor local:
+
+```bash
+python -m http.server 8080 --directory web
+```
+
+Depois acesse http://localhost:8080. O mapa (Leaflet + OpenStreetMap) e os gráficos (Chart.js) são carregados da internet.
+
+### Telas
+
+- **Mapa:** módulos coloridos por qualidade do ar, temperatura ou umidade, com uma lista lateral e um resumo da região.
+- **Estações:** tabela com status, leituras atuais e bateria de cada módulo.
+- **Detalhe da estação:** leituras atuais, as três temperaturas e a média, gráficos de 6/12/24 h, últimas leituras e exportação em CSV.
+- **Sobre o projeto:** problema, funcionamento, hardware e ODS 11 e 13.
