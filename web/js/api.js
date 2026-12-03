@@ -10,6 +10,19 @@ const API_BASE = ["localhost", "127.0.0.1", ""].includes(location.hostname) ? AP
 const comData = (leitura) => (leitura ? { ...leitura, t: new Date(leitura.t) } : null);
 const normalizarEstacao = (e) => ({ ...e, tipo: e.tipo || "real", ultima: comData(e.ultima) });
 
+// Guarda uma busca por um tempo (a CDN também guarda; isto evita repetir ao trocar de tela).
+function emCache(ms, buscar) {
+  let valor = null, quando = 0;
+  const f = async (forcar = false) => {
+    if (!forcar && valor && Date.now() - quando < ms) return valor;
+    valor = await buscar();
+    quando = Date.now();
+    return valor;
+  };
+  f.limpar = () => { valor = null; };
+  return f;
+}
+
 async function pedirJson(caminho, opcoes) {
   const resposta = await fetch(API_BASE + caminho, opcoes);
   let corpo = null;
@@ -23,17 +36,21 @@ async function pedirJson(caminho, opcoes) {
 }
 
 const Api = {
-  _estacoes: null,
-  _quando: 0,
+  // Estações cadastradas no nosso mapa.
+  estacoes: emCache(60000, async () => (await pedirJson("/api/estacoes")).estacoes.map(normalizarEstacao)),
 
-  // Lista de estações, guardada por 60 s para não repetir a busca a cada troca de tela.
-  async estacoes(forcar = false) {
-    if (!forcar && this._estacoes && Date.now() - this._quando < 60000) return this._estacoes;
-    const corpo = await pedirJson("/api/estacoes");
-    this._estacoes = corpo.estacoes.map(normalizarEstacao);
-    this._quando = Date.now();
-    return this._estacoes;
-  },
+  // Estações de outras redes abertas (Sensor.Community e openSenseMap), só leitura.
+  externas: emCache(600000, async () => (await pedirJson("/api/externas")).estacoes.map(normalizarEstacao)),
+
+  // Estimativa regional do Open-Meteo: { times: [Date], grid: [{ lat, lng, series: [{ temp, hum, eco2 }] }] }.
+  estimativa: emCache(1800000, async () => {
+    const corpo = await pedirJson("/api/estimativa");
+    return {
+      fonte: corpo.fonte,
+      times: corpo.horas.map((t) => new Date(t)),
+      grid: corpo.pontos.map((p) => ({ lat: p.lat, lng: p.lng, series: p.serie })),
+    };
+  }),
 
   async historico(id, horas = 24) {
     const corpo = await pedirJson(`/api/historico?id=${encodeURIComponent(id)}&horas=${horas}`);
@@ -46,7 +63,7 @@ const Api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(dados),
     });
-    this._estacoes = null; // a próxima visita ao mapa busca a lista de novo
+    this.estacoes.limpar(); // a próxima visita ao mapa busca a lista de novo
     return corpo;
   },
 };

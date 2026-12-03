@@ -8,7 +8,7 @@ Guia para o Claude (e para quem mais mexer) neste repositório. Leia antes de al
 
 - O grupo monta **um módulo físico** (estação `m01`, real), no bairro **Queimadinha, em Feira de Santana (BA)**.
 - O mapa é **coletivo**: qualquer pessoa cadastra a sua estação e ela aparece para todos.
-- Toda estação é **real** ou **simulada**, e o mapa mostra a diferença e permite filtrar. Enquanto há poucas estações, uma estimativa regional simulada preenche o mapa.
+- Toda estação é **real** ou **simulada**, e o mapa mostra a diferença e permite filtrar. O mapa também mostra estações **externas** de redes abertas (Sensor.Community e openSenseMap, sem chave de acesso). Enquanto há poucas estações, uma estimativa regional do **Open-Meteo** (modelo de previsão, não medição) preenche o mapa.
 - O módulo acorda do Deep Sleep, lê os sensores, faz a **média de três temperaturas** (AHT21, BMP180 e DS18B20), envia por **Wi-Fi** e volta a dormir.
 - Tudo é escrito em **português do Brasil**: textos da interface, comentários, README e mensagens de commit.
 
@@ -31,7 +31,7 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
 
 - `web/`: painel em HTML, CSS e JS puros, **sem build**. Usa Leaflet 1.9.4 com tiles do OpenStreetMap e Chart.js 4, carregados por CDN.
   - `js/api.js`: busca as estações e o histórico na API. Em localhost, usa a API publicada.
-  - `js/mock-data.js`: só a **estimativa regional simulada**.
+  - `js/config.js`: cidade, centro do mapa e raio da região. Não há mais dado inventado no site.
   - Nomes e locais das estações são escritos por qualquer pessoa: sempre passe por `esc()` antes de pôr no HTML.
   - `js/app.js`: rotas por hash (`#/mapa`, `#/estacao/m01`, `#/sobre`), telas e gráficos.
   - `js/field-layer.js`: camada do Leaflet que desenha o campo animado (calor, gases e umidade).
@@ -54,7 +54,7 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
 - O grupo aprovou as telas. Não mude o layout sem pedido.
 - Mantenha o formato do JSON que o firmware envia (`id`, `t`, `tAht`, `tBmp`, `tDs`, `temp`, `hum`, `press`, `aqi`, `eco2`, `tvoc`, `batV`, `rssi`, `ciclo`…).
 - Estações de outras pessoas podem não ter todos os sensores: mostre "—" e esconda os gráficos sem dados.
-- Simulado nunca pode parecer real: estação simulada tem selo "Simulada" e contorno tracejado, e a estimativa regional sempre diz que é simulada.
+- Simulado nunca pode parecer real: estação simulada tem selo "Simulada" e contorno tracejado, a estimativa regional sempre diz que vem de modelo e não é medição, e estação externa tem selo "Externa", marcador quadrado e o nome da rede de origem.
 
 ## API pública e hospedagem
 
@@ -69,7 +69,10 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
   - `GET /api/estacoes`: lista as estações, com cache de 60 s na CDN;
   - `POST /api/estacoes`: cadastra uma estação e devolve o id e a chave, que aparece uma vez só (o banco guarda só o hash);
   - `POST /api/leituras`: recebe a leitura, com `Authorization: Bearer <chave>`, no mesmo JSON do firmware;
-  - `GET /api/historico?id=&horas=` ou `/api/estacoes/<id>/historico`: histórico de até 7 dias.
+  - `GET /api/historico?id=&horas=` ou `/api/estacoes/<id>/historico`: histórico de até 7 dias;
+  - `GET /api/externas`: estações de redes abertas no Brasil (Sensor.Community e openSenseMap), sem banco, cache de 10 min;
+  - `GET /api/estimativa`: grade de 5 × 5 pontos do Open-Meteo (temperatura, umidade e CO₂) das últimas 24 h, sem banco, cache de 1 h.
+- **Fontes externas:** só as que não pedem chave nem conta (o usuário não quer a WAQI nem a OpenAQ). O Open-Meteo permite 10 mil chamadas por dia e cada ponto da grade conta como uma: não aumente a grade nem diminua o cache sem conferir isso.
 - **Limites do plano gratuito do Firestore:** 50 mil leituras e 20 mil escritas por dia.
   - Mantenha o cache das rotas GET.
   - Mantenha o intervalo mínimo entre leituras (`INTERVALO_MINIMO_S`).

@@ -3,6 +3,9 @@
  *
  * 1. Interpola os valores dos pontos para cada célula da tela (IDW: inverso da
  *    distância ao quadrado; pontos com "weight" maior pesam mais, como o módulo físico).
+ *    É um campo só: estações próximas se misturam numa mancha, nunca empilham duas.
+ *    Cada célula só aparece perto de algum ponto, então estações distantes
+ *    (outra cidade) não pintam o caminho entre elas.
  * 2. Pinta cada célula com a cor da escala e suaviza ao ampliar.
  * 3. Anima "ondas" (faixas que se movem dos focos para fora), como isolinhas vivas.
  *
@@ -11,13 +14,14 @@
  *   color(v):  [r, g, b, alpha 0..1]
  *   norm(v):   valor normalizado 0..1 (usado nas ondas)
  *   cell:      tamanho da célula em px (menor = mais detalhe, mais lento)
- *   fadePx:    distância em px para o campo sumir fora da área dos pontos
+ *   reachKm:   até esta distância do ponto mais próximo o campo aparece inteiro
+ *   fadeKm:    depois dela, o campo some aos poucos nesta distância (não inventa dado longe)
  *   smoothDeg: suavização (em graus); evita "alvos" em volta de cada ponto
  *   animate:   liga/desliga as ondas
  */
 const FieldLayer = L.Layer.extend({
   initialize(options) {
-    this.opts = Object.assign({ cell: 6, fadePx: 90, smoothDeg: 0.004, animate: true, bands: 5, pane: "overlayPane" }, options);
+    this.opts = Object.assign({ cell: 6, reachKm: 2.5, fadeKm: 2.5, smoothDeg: 0.004, animate: true, bands: 5, pane: "overlayPane" }, options);
     this._phase = 0;
   },
 
@@ -59,12 +63,16 @@ const FieldLayer = L.Layer.extend({
     const c0 = map.getCenter();
     const s2 = map.latLngToContainerPoint([c0.lat, c0.lng + this.opts.smoothDeg]).distanceTo(map.latLngToContainerPoint(c0)) ** 2;
 
+    // Quilômetros convertidos para pixels no zoom atual (1° de latitude ≈ 111 km).
+    const pxKm = map.latLngToContainerPoint([c0.lat + 1 / 111, c0.lng]).distanceTo(map.latLngToContainerPoint(c0));
+    const reach = this.opts.reachKm * pxKm;
+    const fadeLen = Math.max(1, this.opts.fadeKm * pxKm);
+    const longe2 = (reach + fadeLen) ** 2;
+
     const pts = this.opts.points().map((p) => {
       const c = map.latLngToContainerPoint([p.lat, p.lng]);
       return { x: c.x, y: c.y, v: p.value, w: p.weight || 1 };
     });
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    pts.forEach((p) => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
 
     const values = new Float32Array(w * h);
     const fade = new Float32Array(w * h);
@@ -72,11 +80,12 @@ const FieldLayer = L.Layer.extend({
       const py = (j + 0.5) * cell;
       for (let i = 0; i < w; i++) {
         const px = (i + 0.5) * cell;
-        let num = 0, den = 0, exact = null;
+        let num = 0, den = 0, exact = null, perto2 = Infinity;
         for (let k = 0; k < pts.length; k++) {
           const p = pts[k];
           const dx = px - p.x, dy = py - p.y;
           const d2 = dx * dx + dy * dy;
+          if (d2 < perto2) perto2 = d2;
           if (d2 < 1 && !s2) { exact = p.v; break; }
           const wt = p.w / (d2 + s2);
           num += wt * p.v;
@@ -84,10 +93,8 @@ const FieldLayer = L.Layer.extend({
         }
         const idx = j * w + i;
         values[idx] = exact ?? num / den;
-        // Fora da área coberta pelos pontos, o campo some aos poucos (não inventa dado longe).
-        const ox = Math.max(minX - px, 0, px - maxX);
-        const oy = Math.max(minY - py, 0, py - maxY);
-        fade[idx] = Math.max(0, 1 - Math.hypot(ox, oy) / this.opts.fadePx);
+        // Longe de todos os pontos, o campo some aos poucos (não inventa dado longe).
+        fade[idx] = perto2 >= longe2 ? 0 : Math.min(1, Math.max(0, 1 - (Math.sqrt(perto2) - reach) / fadeLen));
       }
     }
     this._grid = { w, h, values, fade };

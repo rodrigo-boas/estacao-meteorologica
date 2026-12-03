@@ -215,6 +215,7 @@ h3 { font-size: 0.95rem; margin: 0 0 10px; font-weight: 600; }
 .key-sim { background: var(--bg-primary); outline: 2px dashed var(--text-secondary); outline-offset: 1px; }
 .legend-note { font-size: 0.7rem; opacity: 0.85; }
 .key-point { border: 2px solid var(--text-secondary); }
+.legend-keys i.key-ext { border-radius: 2px; background: var(--text-secondary); }
 
 /* Marcador do módulo físico: núcleo + duas ondas pulsando na cor do valor medido */
 .module-marker { position: relative; width: 22px; height: 22px; }
@@ -240,6 +241,12 @@ h3 { font-size: 0.95rem; margin: 0 0 10px; font-weight: 600; }
 .module-marker.parado .core { opacity: 0.75; }
 .module-marker.dim { opacity: 0.45; }
 .module-marker.sim .module-label { border-style: dashed; }
+/* Estação de outra rede: quadrado cheio (mede de verdade, mas não é cadastrada aqui) */
+.module-marker.ext { width: 18px; height: 18px; }
+.module-marker.ext .core { inset: 2px; border-radius: 3px; border-width: 2px; box-shadow: 0 0 0 1px var(--c); }
+.module-marker.ext.vazio .core { background: var(--bg-primary); box-shadow: 0 0 0 1px var(--text-secondary); }
+.module-marker.ext .module-label { display: none; left: 24px; }
+.module-marker.ext:hover .module-label { display: flex; }
 .module-label {
   position: absolute; left: 30px; top: 50%; transform: translateY(-50%);
   display: flex; flex-direction: column; white-space: nowrap; line-height: 1.15;
@@ -265,6 +272,11 @@ h3 { font-size: 0.95rem; margin: 0 0 10px; font-weight: 600; }
 }
 .leaflet-control-attribution a { color: var(--text-primary); }
 
+.ext-popup { min-width: 200px; display: flex; flex-direction: column; gap: 6px; }
+.ext-popup table { border-collapse: collapse; font-size: 0.85rem; }
+.ext-popup td { padding: 2px 12px 2px 0; }
+.ext-popup td:first-child { color: var(--text-secondary); }
+.ext-popup a { color: var(--text-primary); }
 .popup { min-width: 210px; display: flex; flex-direction: column; gap: 6px; }
 .popup strong { font-size: 0.95rem; }
 .popup-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; margin: 4px 0; }
@@ -279,6 +291,7 @@ h3 { font-size: 0.95rem; margin: 0 0 10px; font-weight: 600; }
 }
 .tag-real { color: var(--text-primary); border-color: var(--text-secondary); }
 .tag-sim { color: var(--text-secondary); border-style: dashed; }
+.tag-ext { color: var(--text-secondary); }
 h1 .tag { font-size: 0.75rem; vertical-align: 5px; }
 
 /* Lista de estações no painel lateral */
@@ -288,6 +301,7 @@ h1 .tag { font-size: 0.75rem; vertical-align: 5px; }
   background: var(--bg-primary); border: 1px solid transparent;
 }
 .station-row:hover { border-color: var(--border-subtle); }
+button.station-row { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .station-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .station-info strong { font-size: 0.9rem; font-weight: 600; }
 .station-info small { color: var(--text-secondary); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -296,6 +310,7 @@ h1 .tag { font-size: 0.75rem; vertical-align: 5px; }
 .station-dot.real { background: var(--color-air-good); }
 .station-dot.sim { border: 2px dashed var(--text-secondary); }
 .station-dot.real.parado { background: var(--text-secondary); }
+.station-dot.ext { border-radius: 2px; background: var(--text-secondary); }
 .station-empty { padding: 10px; border: 1px dashed var(--border-subtle); border-radius: 10px; text-align: center; }
 
 .cta { display: flex; flex-direction: column; gap: 2px; background: var(--bg-primary); box-shadow: none; }

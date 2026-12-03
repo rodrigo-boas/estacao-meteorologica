@@ -24,12 +24,12 @@ Projeto de IoT (Projeto 08 · Meteorologia e clima) em **Feira de Santana (BA)**
 - **DHT22 + MQ2 → ENS160 + AHT21:** um só módulo I²C mede umidade, temperatura e qualidade do ar. Ele gasta bem menos energia que o MQ2, que precisa de aquecimento.
 - **LoRaWAN → Wi-Fi:** o ESP32 comprado não tem rádio LoRa.
 - **Supercapacitor → bateria de lítio recarregável.**
-- **Vários módulos → um módulo do grupo + mapa coletivo:** o grupo monta um módulo, e qualquer pessoa pode cadastrar a própria estação no mesmo mapa. Enquanto há poucas estações, uma estimativa regional simulada preenche o mapa.
+- **Vários módulos → um módulo do grupo + mapa coletivo:** o grupo monta um módulo, e qualquer pessoa pode cadastrar a própria estação no mesmo mapa. O mapa também mostra estações de redes abertas de cidadãos, e uma estimativa regional do Open-Meteo preenche o resto enquanto há poucas estações.
 - As três temperaturas da média passam a vir do **AHT21, do BMP180 e do DS18B20**.
 
 ## Estrutura
 
-- [`web/`](web/): painel web com o mapa coletivo, a página de cada estação e o cadastro de estações. As estações vêm da API ([`web/js/api.js`](web/js/api.js)). Só a estimativa regional é simulada ([`web/js/mock-data.js`](web/js/mock-data.js)).
+- [`web/`](web/): painel web com o mapa coletivo, a página de cada estação e o cadastro de estações. As estações vêm da API ([`web/js/api.js`](web/js/api.js)). As estações externas e a estimativa regional também passam pela API.
 - [`api/`](api/): API pública em Python (funções da Vercel + Firestore).
 - [`wokwi/`](wokwi/): firmware do ESP32 em C++ e simulação no Wokwi (circuito completo + Custom Chip do ENS160/AHT21).
 
@@ -43,6 +43,8 @@ O painel está no ar em **https://estacao-meteorologica-five.vercel.app**. O map
 | `POST /api/estacoes` | Cadastra uma estação: `{"nome", "local", "lat", "lng", "tipo", "alt"?, "id"?}`, com `tipo` igual a `"real"` ou `"simulada"`. Devolve o `id` e a `chave` (guarde a chave, ela só aparece uma vez) |
 | `POST /api/leituras` | Envia uma leitura com o cabeçalho `Authorization: Bearer <chave>`. Corpo: `{"id", "temp", "hum", "press", "aqi", "eco2", "tvoc", ...}` |
 | `GET /api/estacoes/<id>/historico?horas=24` | Leituras das últimas horas (até 168) |
+| `GET /api/externas` | Estações de redes abertas no Brasil ([Sensor.Community](https://sensor.community) e [openSenseMap](https://opensensemap.org)), com a última leitura |
+| `GET /api/estimativa` | Estimativa regional de Feira de Santana nas últimas 24 h, vinda dos modelos do [Open-Meteo](https://open-meteo.com) (não é medição) |
 
 A API recusa valores fora das faixas físicas e aceita no máximo uma leitura a cada 10 s por estação. Os dados ficam no Firestore e as funções rodam na Vercel (pasta [`api/`](api/)).
 
@@ -59,9 +61,11 @@ Depois acesse http://localhost:8080. O mapa (Leaflet + OpenStreetMap) e os gráf
 ### Telas
 
 - **Mapa:** campo contínuo e animado ("ondas") de **calor**, **gases (eCO₂)** ou **umidade**, com as visualizações **Mapa de calor**, **Pontos** ou **Ambos**.
-  - O filtro **Mostrar** alterna entre **Todas**, **Só reais** e **Só simuladas**.
+  - O filtro **Mostrar** alterna entre **Todas**, **Só reais** e **Só simuladas**. "Só reais" inclui as estações externas, que também medem de verdade.
   - Cada estação aparece com o selo **Real** (núcleo cheio e ondas) ou **Simulada** (contorno tracejado).
-  - A estimativa regional simulada e a linha do tempo dela somem no filtro "Só reais".
+  - Estações de outras redes (Sensor.Community e openSenseMap) aparecem como quadrados com o selo **Externa**. O clique mostra a última leitura (inclusive PM2,5 e PM10) e o link para a rede de origem.
+  - A estimativa regional vem do Open-Meteo: uma grade de 5 × 5 pontos com temperatura, umidade e CO₂ hora a hora. Ela e a linha do tempo dela somem no filtro "Só reais".
+  - O mapa de calor é um campo só: estações próximas se misturam numa mancha, e o campo só aparece perto de algum ponto.
 - **Estação:** leituras atuais, as três temperaturas e a média, bateria e Wi-Fi, gráficos de 6/12/24 h, últimas leituras e exportação em CSV.
 - **Cadastrar estação:** formulário aberto, com um mapa para marcar o local. Mostra o id e a chave da estação nova, com exemplos de envio.
 - **Sobre o projeto:** problema, funcionamento, hardware e ODS 11 e 13.
