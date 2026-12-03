@@ -39,6 +39,10 @@ CAMPOS_LEITURA = {
 }
 CAMPOS_PRINCIPAIS = ("temp", "hum", "press", "eco2")
 
+# Toda estação diz se mede de verdade ("real") ou se é uma simulação ("simulada", ex.: Wokwi).
+# O mapa mostra essa diferença e permite filtrar.
+TIPOS_ESTACAO = ("real", "simulada")
+
 _db = None
 
 
@@ -123,6 +127,7 @@ def estacao_publica(doc_id, dados):
     """Dados da estação que podem aparecer na API (sem o hash da chave)."""
     publico = {k: v for k, v in dados.items() if k != "chaveHash"}
     publico["id"] = doc_id
+    publico.setdefault("tipo", "real")
     return serializar(publico)
 
 

@@ -1,5 +1,6 @@
-"""GET /api/estacoes  -> lista as estações com a última leitura de cada uma.
+"""GET /api/estacoes[?tipo=real|simulada] -> lista as estações com a última leitura de cada uma.
 POST /api/estacoes -> cadastra uma estação e devolve o id e a chave (a chave só aparece uma vez).
+Qualquer pessoa pode cadastrar: o mapa é público e coletivo.
 """
 
 import os
@@ -10,7 +11,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from google.api_core.exceptions import AlreadyExists  # noqa: E402
 
-from _comum import BaseHandler, ErroApi, agora, db, estacao_publica, hash_chave, id_valido, nova_chave, numero  # noqa: E402
+from _comum import TIPOS_ESTACAO, BaseHandler, ErroApi, agora, db, estacao_publica, hash_chave, id_valido, nova_chave, numero  # noqa: E402
 
 
 class handler(BaseHandler):
@@ -21,8 +22,11 @@ class handler(BaseHandler):
         self.executar(self.cadastrar)
 
     def listar(self):
+        tipo = self.parametros().get("tipo")
+        if tipo is not None and tipo not in TIPOS_ESTACAO:
+            raise ErroApi(400, "O filtro tipo deve ser real ou simulada")
         estacoes = [estacao_publica(doc.id, doc.to_dict()) for doc in db().collection("estacoes").stream()]
-        estacoes = [e for e in estacoes if e.get("ativa", True)]
+        estacoes = [e for e in estacoes if e.get("ativa", True) and (tipo is None or e["tipo"] == tipo)]
         # Cache na CDN da Vercel: muitas visitas custam poucas leituras no Firestore.
         self.responder(200, {"estacoes": estacoes}, cache="public, s-maxage=60, stale-while-revalidate=300")
 
@@ -35,6 +39,9 @@ class handler(BaseHandler):
         lat = numero(corpo, "lat", -90, 90, obrigatorio=True)
         lng = numero(corpo, "lng", -180, 180, obrigatorio=True)
         alt = numero(corpo, "alt", -500, 9000)
+        tipo = corpo.get("tipo", "real")
+        if tipo not in TIPOS_ESTACAO:
+            raise ErroApi(400, "O tipo deve ser real (sensores de verdade) ou simulada (ex.: Wokwi)")
 
         estacao_id = corpo.get("id")
         if estacao_id is None:
@@ -48,6 +55,7 @@ class handler(BaseHandler):
             "local": local,
             "lat": lat,
             "lng": lng,
+            "tipo": tipo,
             "criadaEm": agora(),
             "ativa": True,
             "chaveHash": hash_chave(chave),
