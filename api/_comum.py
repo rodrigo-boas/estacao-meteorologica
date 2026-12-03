@@ -143,7 +143,7 @@ class BaseHandler(BaseHTTPRequestHandler):
     """Base das rotas: JSON, CORS liberado e tratamento de erros."""
 
     def responder(self, status, corpo=None, cache="no-store"):
-        dados = b"" if corpo is None else json.dumps(corpo, ensure_ascii=False).encode()
+        dados = b"" if corpo is None else json.dumps(corpo, ensure_ascii=False, separators=(",", ":")).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Access-Control-Allow-Origin", "*")

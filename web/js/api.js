@@ -40,7 +40,22 @@ const Api = {
   estacoes: emCache(60000, async () => (await pedirJson("/api/estacoes")).estacoes.map(normalizarEstacao)),
 
   // Estações de outras redes abertas (Sensor.Community e openSenseMap), só leitura.
-  externas: emCache(600000, async () => (await pedirJson("/api/externas")).estacoes.map(normalizarEstacao)),
+  // A API manda linhas compactas (são milhares); aqui viram objetos como as nossas estações.
+  externas: emCache(600000, async () => {
+    const corpo = await pedirJson("/api/externas");
+    return corpo.estacoes.map((linha) => {
+      const e = Object.fromEntries(corpo.colunas.map((c, i) => [c, linha[i]]));
+      const num = e.id.split("-").slice(1).join("-");
+      const ultima = { t: new Date(e.t * 1000) };
+      for (const c of ["temp", "hum", "press", "pm25", "pm10"]) if (e[c] !== null) ultima[c] = e[c];
+      return {
+        id: e.id, rede: e.rede, tipo: "externa", lat: e.lat, lng: e.lng, ultima,
+        nome: e.nome || `${e.rede} #${num}`,
+        link: e.rede === "openSenseMap" ? `https://opensensemap.org/explore/${num}`
+          : `https://maps.sensor.community/#14/${e.lat}/${e.lng}`,
+      };
+    });
+  }),
 
   // Estimativa regional do Open-Meteo: { times: [Date], grid: [{ lat, lng, series: [{ temp, hum, eco2 }] }] }.
   estimativa: emCache(1800000, async () => {

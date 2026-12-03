@@ -43,7 +43,7 @@ O painel está no ar em **https://estacao-meteorologica-five.vercel.app**. O map
 | `POST /api/estacoes` | Cadastra uma estação: `{"nome", "local", "lat", "lng", "tipo", "alt"?, "id"?}`, com `tipo` igual a `"real"` ou `"simulada"`. Devolve o `id` e a `chave` (guarde a chave, ela só aparece uma vez) |
 | `POST /api/leituras` | Envia uma leitura com o cabeçalho `Authorization: Bearer <chave>`. Corpo: `{"id", "temp", "hum", "press", "aqi", "eco2", "tvoc", ...}` |
 | `GET /api/estacoes/<id>/historico?horas=24` | Leituras das últimas horas (até 168) |
-| `GET /api/externas` | Estações de redes abertas no Brasil ([Sensor.Community](https://sensor.community) e [openSenseMap](https://opensensemap.org)), com a última leitura |
+| `GET /api/externas` | Estações de redes abertas com a última leitura: [Sensor.Community](https://sensor.community) no mundo todo e [openSenseMap](https://opensensemap.org) no Brasil |
 | `GET /api/estimativa` | Estimativa regional de Feira de Santana nas últimas 24 h, vinda dos modelos do [Open-Meteo](https://open-meteo.com) (não é medição) |
 
 A API recusa valores fora das faixas físicas e aceita no máximo uma leitura a cada 10 s por estação. Os dados ficam no Firestore e as funções rodam na Vercel (pasta [`api/`](api/)).

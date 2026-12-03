@@ -158,6 +158,19 @@ window.addEventListener("DOMContentLoaded", () => {
 
 /* ---------- Tela: Mapa ---------- */
 
+// Marcador quadrado desenhado no canvas: aguenta milhares de estações de outras redes
+// (um elemento HTML para cada uma travaria o mapa).
+const SquareMarker = L.CircleMarker.extend({
+  _updatePath() {
+    const r = this._renderer;
+    if (!r._drawing || this._empty()) return;
+    const p = this._point, s = this._radius, ctx = r._ctx;
+    ctx.beginPath();
+    ctx.rect(p.x - s, p.y - s, 2 * s, 2 * s);
+    r._fillStroke(ctx, this);
+  },
+});
+
 // Camadas do mapa. A COR segue a escala absoluta (semântica da skill);
 // a OPACIDADE "alpha(n, rel)" usa também a posição do valor no momento (rel: 0 = menor
 // valor do mapa agora, 1 = maior), para os focos se destacarem mesmo com pouca variação.
@@ -319,7 +332,7 @@ function renderMap() {
     $("fonte-info").innerHTML = carregando ? "Carregando estações…"
       : erroApi ? "Não foi possível carregar as estações agora."
       : `${reais} ${reais === 1 ? "estação real" : "estações reais"} · ${sims} ${sims === 1 ? "simulada" : "simuladas"}`
-        + (usaExternas() && externas.length ? ` · ${externas.length} de outras redes` : "")
+        + (usaExternas() && externas.length ? ` · ${externas.length.toLocaleString("pt-BR")} de outras redes` : "")
         + (usaEstimativa() ? (erroEstimativa ? " · estimativa indisponível agora" : " · + estimativa regional (modelo)") : "");
 
     $("timeline-control").hidden = !usaEstimativa() || !times.length;
@@ -352,7 +365,7 @@ function renderMap() {
     // Outras redes: as mais próximas do centro do mapa primeiro.
     $("ext-control").hidden = !usaExternas() || (!externas.length && !erroExternas);
     const proximas = [...externas].sort((a, b) => distKm(CENTRO, a) - distKm(CENTRO, b)).slice(0, 6);
-    $("ext-info").textContent = erroExternas ? "(indisponível agora)" : `· ${externas.length} no Brasil`;
+    $("ext-info").textContent = erroExternas ? "(indisponível agora)" : `· ${externas.length.toLocaleString("pt-BR")} no mundo`;
     $("ext-list").innerHTML = proximas.map((s) => {
       const v = valor(s);
       return `
@@ -418,8 +431,12 @@ function renderMap() {
   const pointsLayer = L.layerGroup();
   let gridMarkers = [];
   const stationLayer = L.layerGroup().addTo(map);
-  const extLayer = L.layerGroup().addTo(map);
+  const extRenderer = L.canvas({ padding: 0.3, tolerance: 4 });
+  const extLayer = L.layerGroup();
   const extMarkers = new Map();
+  // Quadrados menores com o mapa afastado, para milhares de estações não virarem um borrão.
+  const tamanhoExt = () => (map.getZoom() < 6 ? 2.5 : map.getZoom() < 10 ? 4 : 6);
+  map.on("zoomend", () => { const r = tamanhoExt(); extMarkers.forEach((m) => m.setRadius(r)); });
 
   // Janela com os dados de uma estação de outra rede (não temos o histórico dela).
   function popupExterna(s) {
@@ -437,6 +454,10 @@ function renderMap() {
       </div>`;
   }
 
+  let invalidarFaixa = () => {};
+  map.on("movestart", () => invalidarFaixa());
+  map.on("moveend", () => invalidarFaixa());
+
   function updateMap() {
     const t = tAgora();
     const l = layerNow();
@@ -445,15 +466,26 @@ function renderMap() {
     const ring = token("--bg-primary");
     const pts = pontosDoCampo();
     const regiao = pts.filter(naRegiao);
-    const vals = (regiao.length ? regiao : pts).map((p) => p.value);
-    const fMin = Math.min(...vals), fMax = Math.max(...vals);
-    const rel = (v) => (fMax > fMin ? Math.min(1, Math.max(0, (v - fMin) / (fMax - fMin))) : 0.5);
+    // Intensidade relativa ao que está na tela (em Feira ou na Europa, os focos se destacam).
+    // Recalculada quando o mapa se move; a cor continua na escala absoluta.
+    let faixa = null;
+    const faixaTela = () => {
+      if (!faixa) {
+        const b = map.getBounds();
+        const vis = pts.filter((p) => b.contains([p.lat, p.lng]));
+        const vs = (vis.length ? vis : pts).map((p) => p.value);
+        faixa = vs.reduce(([a, z], v) => [Math.min(a, v), Math.max(z, v)], [Infinity, -Infinity]);
+      }
+      return faixa;
+    };
+    invalidarFaixa = () => { faixa = null; };
+    const rel = (v) => { const [a, z] = faixaTela(); return z > a ? Math.min(1, Math.max(0, (v - a) / (z - a))) : 0.5; };
 
     // Aviso quando o filtro não deixa nada para desenhar
     const semDados = !carregando && !regiao.length;
     $("map-msg").hidden = !semDados;
     if (semDados) {
-      const longe = pts.length ? " Afaste o zoom para ver as estações de outras redes pelo Brasil." : "";
+      const longe = pts.length ? " Afaste o zoom para ver as estações de outras redes pelo mundo." : "";
       $("map-msg").innerHTML = (mapState.fonte === "reais"
         ? "Nenhuma estação real com dados nesta região ainda."
         : "Nenhuma estação com dados para mostrar nesta região.") + longe;
@@ -509,25 +541,30 @@ function renderMap() {
     });
 
     // Estações de outras redes: quadrado (não é cadastrada aqui), sem ondas; clique abre os dados.
-    extLayer.clearLayers();
-    extMarkers.clear();
-    externasVisiveis().forEach((s) => {
-      const v = valor(s);
-      const tem = temValor(v);
-      const marker = L.marker([s.lat, s.lng], {
-        zIndexOffset: 800,
-        icon: L.divIcon({
-          className: "", iconSize: [18, 18], iconAnchor: [9, 9],
-          html: `<div class="module-marker ext ${tem ? "" : "vazio"} ${usaEstimativa() && t !== last ? "dim" : ""}"
-                      style="--c:${tem ? rgbHex(scale(v)) : token("--text-secondary")}">
-                   <span class="core"></span>
-                   <span class="module-label"><b>${tem ? l.fmt(v) : "sem este dado"}</b>${esc(s.nome)} · ${esc(s.rede)}</span>
-                 </div>`,
-        }),
-      }).bindPopup(() => popupExterna(s));
-      extMarkers.set(s.id, marker);
-      extLayer.addLayer(marker);
-    });
+    if (usaExternas()) {
+      const semDado = token("--text-secondary");
+      const fundo = token("--bg-primary");
+      const apagada = usaEstimativa() && t !== last;
+      externas.forEach((s) => {
+        let m = extMarkers.get(s.id);
+        if (!m) {
+          m = new SquareMarker([s.lat, s.lng], { renderer: extRenderer, radius: tamanhoExt(), weight: 1 })
+            .bindPopup(() => popupExterna(s))
+            .bindTooltip(() => { const v = valor(s); return `<b>${temValor(v) ? layerNow().fmt(v) : "sem este dado"}</b> · ${esc(s.nome)}`; }, { direction: "top" });
+          extMarkers.set(s.id, m);
+          extLayer.addLayer(m);
+        }
+        const v = valor(s);
+        const tem = temValor(v);
+        m.setStyle({
+          color: tem ? fundo : semDado, fillColor: tem ? rgbHex(scale(v)) : fundo,
+          fillOpacity: apagada ? 0.4 : 0.95, opacity: apagada ? 0.4 : 1,
+        });
+      });
+      if (!map.hasLayer(extLayer)) extLayer.addTo(map);
+    } else if (map.hasLayer(extLayer)) {
+      map.removeLayer(extLayer);
+    }
   }
 
   updateMap();
@@ -557,7 +594,7 @@ function renderMap() {
   $("ext-list").addEventListener("click", (e) => {
     const linha = e.target.closest("[data-ext]");
     const marker = linha && extMarkers.get(linha.dataset.ext);
-    if (marker) { map.setView(marker.getLatLng(), 13); marker.openPopup(); }
+    if (marker) { map.setView(marker.getLatLng(), 13); setTimeout(() => marker.openPopup(), 300); }
   });
   $("time").addEventListener("input", (e) => {
     mapState.t = +e.target.value >= last ? -1 : +e.target.value;

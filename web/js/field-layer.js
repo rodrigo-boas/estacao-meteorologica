@@ -69,10 +69,27 @@ const FieldLayer = L.Layer.extend({
     const fadeLen = Math.max(1, this.opts.fadeKm * pxKm);
     const longe2 = (reach + fadeLen) ** 2;
 
-    const pts = this.opts.points().map((p) => {
+    // Só entram os pontos perto da tela, guardados numa grade de "baldes" do tamanho do
+    // alcance: cada célula olha só os baldes vizinhos (com milhares de estações no mundo,
+    // olhar todas para cada célula travaria o mapa).
+    const alcance = reach + fadeLen;
+    const balde = Math.max(alcance, 32);
+    const baldes = new Map();
+    this.opts.points().forEach((p) => {
       const c = map.latLngToContainerPoint([p.lat, p.lng]);
-      return { x: c.x, y: c.y, v: p.value, w: p.weight || 1 };
+      if (c.x < -alcance || c.y < -alcance || c.x > size.x + alcance || c.y > size.y + alcance) return;
+      const k = Math.floor(c.x / balde) + "," + Math.floor(c.y / balde);
+      if (!baldes.has(k)) baldes.set(k, []);
+      baldes.get(k).push({ x: c.x, y: c.y, v: p.value, w: p.weight || 1 });
     });
+    const vizinhos = (px, py) => {
+      const bx = Math.floor(px / balde), by = Math.floor(py / balde), lista = [];
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const b = baldes.get(bx + dx + "," + (by + dy));
+        if (b) lista.push(...b);
+      }
+      return lista;
+    };
 
     const values = new Float32Array(w * h);
     const fade = new Float32Array(w * h);
@@ -81,6 +98,7 @@ const FieldLayer = L.Layer.extend({
       for (let i = 0; i < w; i++) {
         const px = (i + 0.5) * cell;
         let num = 0, den = 0, exact = null, perto2 = Infinity;
+        const pts = vizinhos(px, py);
         for (let k = 0; k < pts.length; k++) {
           const p = pts[k];
           const dx = px - p.x, dy = py - p.y;
@@ -92,7 +110,7 @@ const FieldLayer = L.Layer.extend({
           den += wt;
         }
         const idx = j * w + i;
-        values[idx] = exact ?? num / den;
+        values[idx] = exact ?? (den ? num / den : 0);
         // Longe de todos os pontos, o campo some aos poucos (não inventa dado longe).
         fade[idx] = perto2 >= longe2 ? 0 : Math.min(1, Math.max(0, 1 - (Math.sqrt(perto2) - reach) / fadeLen));
       }

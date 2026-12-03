@@ -3,9 +3,15 @@
   "buildCommand": "",
   "outputDirectory": "web",
   "functions": {
-    "api/*.py": { "includeFiles": "api/_comum.py" }
+    "api/*.py": {
+      "includeFiles": "api/_comum.py",
+      "maxDuration": 60
+    }
   },
   "rewrites": [
-    { "source": "/api/estacoes/:id/historico", "destination": "/api/historico?id=:id" }
+    {
+      "source": "/api/estacoes/:id/historico",
+      "destination": "/api/historico?id=:id"
+    }
   ]
 }

@@ -1,11 +1,15 @@
-"""GET /api/externas -> estações de outras redes abertas no Brasil (sem chave de acesso).
+"""GET /api/externas -> estações de outras redes abertas (sem chave de acesso).
 
 Fontes:
-- Sensor.Community (antiga Luftdaten): sensores de cidadãos, leituras dos últimos 5 minutos.
-- openSenseMap: caixas de sensores de cidadãos e escolas.
+- Sensor.Community (antiga Luftdaten): o mundo todo (~10 mil locais), média dos últimos 5 minutos,
+  do arquivo público data.json que a rede publica para esse uso.
+- openSenseMap: só o Brasil. A API deles não devolve o mundo todo com valores em tempo útil.
 
 Elas não ficam no nosso banco: a função busca nas duas redes e a CDN guarda a resposta
 por 10 minutos, então isso não gasta a cota do Firestore. Sensores internos (indoor) ficam de fora.
+
+Resposta compacta (são milhares de estações): "colunas" diz a ordem dos campos de cada linha
+em "estacoes". O painel monta o nome e o link de cada uma (web/js/api.js).
 """
 
 import os
@@ -17,17 +21,14 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from _comum import BaseHandler, buscar_json  # noqa: E402
 
-# Retângulo que cobre o Brasil (oeste, sul, leste, norte).
+COLUNAS = ["id", "rede", "nome", "lat", "lng", "t", "temp", "hum", "press", "pm25", "pm10"]
+
+# Retângulo que cobre o Brasil (oeste, sul, leste, norte), usado no openSenseMap.
 BBOX_BRASIL = (-74.0, -34.0, -34.0, 6.0)
 # Leituras mais antigas que isso não entram (estação parada).
 MAX_IDADE = timedelta(hours=3)
 
 FAIXAS = {"temp": (-40, 60), "hum": (0, 100), "press": (300, 1100), "pm25": (0, 1000), "pm10": (0, 1000)}
-
-
-def no_brasil(lat, lng):
-    oeste, sul, leste, norte = BBOX_BRASIL
-    return sul <= lat <= norte and oeste <= lng <= leste
 
 
 def numero(valor, campo):
@@ -40,7 +41,11 @@ def numero(valor, campo):
 
 
 def sensor_community():
-    dados = buscar_json("https://data.sensor.community/airrohr/v1/filter/country=BR", 40)
+    url = "https://data.sensor.community/static/v2/data.json"
+    try:
+        dados = buscar_json(url, 40)
+    except Exception:  # o servidor deles às vezes falha uma vez: tenta de novo
+        dados = buscar_json(url, 40)
     locais = {}
     for item in dados:
         loc = item.get("location") or {}
@@ -51,11 +56,8 @@ def sensor_community():
         except (KeyError, TypeError, ValueError):
             continue
         t = datetime.strptime(item["timestamp"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
-        e = locais.setdefault(loc["id"], {
-            "id": f"sc-{loc['id']}", "nome": f"Sensor.Community #{loc['id']}", "local": "",
-            "lat": lat, "lng": lng, "tipo": "externa", "rede": "Sensor.Community",
-            "link": f"https://maps.sensor.community/#14/{lat}/{lng}", "ultima": {"t": t},
-        })
+        e = locais.setdefault(loc["id"], {"id": f"sc-{loc['id']}", "rede": "Sensor.Community", "nome": None,
+                                          "lat": lat, "lng": lng, "ultima": {"t": t}})
         u = e["ultima"]
         u["t"] = max(u["t"], t)
         for v in item.get("sensordatavalues", []):
@@ -118,11 +120,8 @@ def opensensemap():
         if not quando:
             continue
         ultima["t"] = quando
-        estacoes.append({
-            "id": f"osm-{caixa['_id']}", "nome": (caixa.get("name") or "Sem nome")[:60], "local": "",
-            "lat": lat, "lng": lng, "tipo": "externa", "rede": "openSenseMap",
-            "link": f"https://opensensemap.org/explore/{caixa['_id']}", "ultima": ultima,
-        })
+        estacoes.append({"id": f"osm-{caixa['_id']}", "rede": "openSenseMap", "nome": (caixa.get("name") or "")[:60] or None,
+                         "lat": lat, "lng": lng, "ultima": ultima})
     return estacoes
 
 
@@ -146,14 +145,14 @@ class handler(BaseHandler):
         for e in estacoes:
             u = e["ultima"]
             tem_dado = any(u.get(c) is not None for c in FAIXAS)
-            if not tem_dado or u["t"] < limite or not no_brasil(e["lat"], e["lng"]):
+            if not tem_dado or u["t"] < limite:
                 continue
-            u["t"] = u["t"].isoformat().replace("+00:00", "Z")
-            e["ultima"] = {k: v for k, v in u.items() if v is not None}
-            saida.append(e)
+            saida.append([e["id"], e["rede"], e["nome"], round(e["lat"], 4), round(e["lng"], 4), int(u["t"].timestamp()),
+                          u.get("temp"), u.get("hum"), u.get("press"), u.get("pm25"), u.get("pm10")])
 
         self.responder(
             200,
-            {"estacoes": saida, "total": len(saida), "falhas": falhas},
-            cache="public, s-maxage=600, stale-while-revalidate=1800",
+            {"colunas": COLUNAS, "estacoes": saida, "total": len(saida), "falhas": falhas},
+            # Se uma rede falhou, a CDN guarda só por 1 min, para tentar de novo logo.
+            cache="public, s-maxage=60" if falhas else "public, s-maxage=600, stale-while-revalidate=1800",
         )
