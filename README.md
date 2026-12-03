@@ -40,7 +40,7 @@ O painel está no ar em **https://estacao-meteorologica-five.vercel.app**. O map
 | Rota | O que faz |
 |---|---|
 | `GET /api/estacoes` | Lista as estações com a última leitura |
-| `POST /api/estacoes` | Cadastra uma estação: `{"nome", "local", "lat", "lng", "alt"?, "id"?}`. Devolve o `id` e a `chave` (guarde a chave, ela só aparece uma vez) |
+| `POST /api/estacoes` | Cadastra uma estação: `{"nome", "local", "lat", "lng", "tipo", "alt"?, "id"?}`, com `tipo` igual a `"real"` ou `"simulada"`. Devolve o `id` e a `chave` (guarde a chave, ela só aparece uma vez) |
 | `POST /api/leituras` | Envia uma leitura com o cabeçalho `Authorization: Bearer <chave>`. Corpo: `{"id", "temp", "hum", "press", "aqi", "eco2", "tvoc", ...}` |
 | `GET /api/estacoes/<id>/historico?horas=24` | Leituras das últimas horas (até 168) |
 
