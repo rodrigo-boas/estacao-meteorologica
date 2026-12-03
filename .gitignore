@@ -1,0 +1,20 @@
+# PlatformIO / Arduino
+.pio/
+build/
+*.bin
+*.elf
+
+# Node
+node_modules/
+dist/
+
+# Ambiente / segredos
+.env
+.env.*
+secrets.h
+
+# Editores / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
