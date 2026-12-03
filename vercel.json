@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "",
+  "outputDirectory": "web",
+  "functions": {
+    "api/*.py": { "includeFiles": "api/_comum.py" }
+  },
+  "rewrites": [
+    { "source": "/api/estacoes/:id/historico", "destination": "/api/historico?id=:id" }
+  ]
+}
