@@ -6,6 +6,8 @@
   <title>Ar do Bairro: monitoramento cidadão da qualidade do ar</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="css/style.css" />
+  <!-- Aplica o tema salvo antes de desenhar a página (evita piscar). Dark mode é o padrão. -->
+  <script>if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light";</script>
 </head>
 <body>
   <header class="topbar">
@@ -19,6 +21,7 @@
       <a href="#/sobre" data-route="sobre">Sobre o projeto</a>
     </nav>
     <span class="mock-badge" title="As telas usam dados gerados em js/mock-data.js">Dados simulados</span>
+    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">☀</button>
   </header>
 
   <main id="app"></main>
