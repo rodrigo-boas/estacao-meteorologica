@@ -221,6 +221,7 @@ function renderMap() {
   let carregando = true;
   let erroApi = null;
   let erroEstimativa = false;
+  let estimativaPronta = false; // chegou ou falhou
   let erroExternas = false;
 
   app.innerHTML = `
@@ -482,7 +483,7 @@ function renderMap() {
     const rel = (v) => { const [a, z] = faixaTela(); return z > a ? Math.min(1, Math.max(0, (v - a) / (z - a))) : 0.5; };
 
     // Aviso quando o filtro não deixa nada para desenhar
-    const semDados = !carregando && !regiao.length;
+    const semDados = !carregando && (estimativaPronta || !usaEstimativa()) && !regiao.length;
     $("map-msg").hidden = !semDados;
     if (semDados) {
       const longe = pts.length ? " Afaste o zoom para ver as estações de outras redes pelo mundo." : "";
@@ -624,10 +625,10 @@ function renderMap() {
     .catch((e) => aplicar(() => { erroExternas = true; console.warn("Externas:", e.message); }));
   Api.estimativa()
     .then((e) => aplicar(() => {
-      grid = e.grid; times = e.times; last = Math.max(0, times.length - 1);
+      grid = e.grid; times = e.times; last = Math.max(0, times.length - 1); estimativaPronta = true;
       gridMarkers = grid.map((g) => L.circleMarker([g.lat, g.lng], { weight: 1.5, fillOpacity: 0.9 }).addTo(pointsLayer));
     }))
-    .catch((e) => aplicar(() => { erroEstimativa = true; console.warn("Estimativa:", e.message); }));
+    .catch((e) => aplicar(() => { erroEstimativa = true; estimativaPronta = true; console.warn("Estimativa:", e.message); }));
 }
 
 /* ---------- Tela: Detalhe da estação ---------- */
