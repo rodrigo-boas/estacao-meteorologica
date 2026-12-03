@@ -1,0 +1,11 @@
+{
+  "name": "ENS160 + AHT21",
+  "author": "Estação Meteorológica IoT",
+  "pins": ["VIN", "GND", "SCL", "SDA"],
+  "controls": [
+    { "id": "temperature", "label": "Temperatura (°C)", "type": "range", "min": -10, "max": 50, "step": 0.5 },
+    { "id": "humidity", "label": "Umidade relativa (%)", "type": "range", "min": 0, "max": 100, "step": 1 },
+    { "id": "eco2", "label": "eCO2 (ppm)", "type": "range", "min": 400, "max": 3000, "step": 10 },
+    { "id": "tvoc", "label": "TVOC (ppb)", "type": "range", "min": 0, "max": 2500, "step": 10 }
+  ]
+}

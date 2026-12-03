@@ -1,0 +1,5 @@
+# Bibliotecas do Wokwi (Library Manager)
+Adafruit AHTX0
+Adafruit BMP085 Library
+OneWire
+DallasTemperature

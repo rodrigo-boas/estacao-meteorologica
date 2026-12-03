@@ -30,8 +30,7 @@ Projeto de IoT (Projeto 08 · Meteorologia e clima) em **Feira de Santana (BA)**
 ## Estrutura
 
 - [`web/`](web/): painel web com o mapa, as estações e o histórico. **Por enquanto usa dados simulados** ([`web/js/mock-data.js`](web/js/mock-data.js)).
-- `firmware/`: código do ESP32 (a fazer).
-- `wokwi/`: simulação no Wokwi (a fazer).
+- [`wokwi/`](wokwi/): firmware do ESP32 em C++ e simulação no Wokwi (circuito completo + Custom Chip do ENS160/AHT21).
 
 ## Como abrir o painel web
 
