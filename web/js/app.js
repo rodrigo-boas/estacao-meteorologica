@@ -1,7 +1,7 @@
 /*
  * Telas do painel web.
  *   - Estações (reais e simuladas): API pública (js/api.js).
- *   - Estações de outras redes abertas (Sensor.Community e openSenseMap): /api/externas.
+ *   - Estações de outras redes abertas (Sensor.Community e openSenseMap): externas.json (branch "dados").
  *   - Estimativa regional (modelo do Open-Meteo, não é medição): /api/estimativa.
  * Cores: só tokens do css/style.css (skill weather-dashboard-ui). Nada de cor literal aqui.
  * Textos que vêm da API (nome, local, id) são escritos por qualquer pessoa: sempre passam por esc().

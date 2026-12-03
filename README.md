@@ -43,7 +43,7 @@ O painel está no ar em **https://estacao-meteorologica-five.vercel.app**. O map
 | `POST /api/estacoes` | Cadastra uma estação: `{"nome", "local", "lat", "lng", "tipo", "alt"?, "id"?}`, com `tipo` igual a `"real"` ou `"simulada"`. Devolve o `id` e a `chave` (guarde a chave, ela só aparece uma vez) |
 | `POST /api/leituras` | Envia uma leitura com o cabeçalho `Authorization: Bearer <chave>`. Corpo: `{"id", "temp", "hum", "press", "aqi", "eco2", "tvoc", ...}` |
 | `GET /api/estacoes/<id>/historico?horas=24` | Leituras das últimas horas (até 168) |
-| `GET /api/externas` | Estações de redes abertas com a última leitura: [Sensor.Community](https://sensor.community) no mundo todo e [openSenseMap](https://opensensemap.org) no Brasil |
+| `externas.json` (branch `dados`) | Estações de redes abertas com a última leitura, a cada 15 min: [Sensor.Community](https://sensor.community) no mundo todo e [openSenseMap](https://opensensemap.org) no Brasil ([`scripts/gerar_externas.py`](scripts/gerar_externas.py)) |
 | `mundo.json` (branch `dados`) | Grade mundial do Open-Meteo (temperatura e umidade a cada 6°, CO₂ a cada 12°), gerada a cada 6 h pelo GitHub Actions ([`scripts/gerar_mundo.py`](scripts/gerar_mundo.py)) |
 | `GET /api/estimativa` | Estimativa regional de Feira de Santana nas últimas 24 h, vinda dos modelos do [Open-Meteo](https://open-meteo.com) (não é medição) |
 

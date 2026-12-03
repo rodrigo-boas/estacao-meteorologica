@@ -1,25 +1,33 @@
-"""GET /api/externas -> estações de outras redes abertas (sem chave de acesso).
+"""Gera externas.json: estações de outras redes abertas (sem chave de acesso).
+
+Roda no GitHub Actions a cada 15 minutos (.github/workflows/dados-externos.yml) e o arquivo
+vai para a branch "dados". O site lê de raw.githubusercontent.com (web/js/api.js).
+Antes era uma função da Vercel, mas baixar o data.json leva ~15 s e, com o cache vencido,
+o primeiro visitante às vezes recebia erro 504.
 
 Fontes:
 - Sensor.Community (antiga Luftdaten): o mundo todo (~10 mil locais), média dos últimos 5 minutos,
   do arquivo público data.json que a rede publica para esse uso.
 - openSenseMap: só o Brasil. A API deles não devolve o mundo todo com valores em tempo útil.
 
-Elas não ficam no nosso banco: a função busca nas duas redes e a CDN guarda a resposta
-por 10 minutos, então isso não gasta a cota do Firestore. Sensores internos (indoor) ficam de fora.
+Sensores internos (indoor) ficam de fora. Formato compacto (são milhares de estações):
+"colunas" diz a ordem dos campos de cada linha em "estacoes".
 
-Resposta compacta (são milhares de estações): "colunas" diz a ordem dos campos de cada linha
-em "estacoes". O painel monta o nome e o link de cada uma (web/js/api.js).
+Uso: python scripts/gerar_externas.py saida.json
 """
 
-import os
+import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from urllib.request import Request, urlopen
 
-sys.path.insert(0, os.path.dirname(__file__))
 
-from _comum import BaseHandler, buscar_json  # noqa: E402
+def buscar_json(url, tempo_limite=60):
+    pedido = Request(url, headers={"User-Agent": "estacao-meteorologica (projeto escolar)", "Accept": "application/json"})
+    with urlopen(pedido, timeout=tempo_limite) as resposta:
+        return json.loads(resposta.read())
+
 
 COLUNAS = ["id", "rede", "nome", "lat", "lng", "t", "temp", "hum", "press", "pm25", "pm10"]
 
@@ -43,9 +51,9 @@ def numero(valor, campo):
 def sensor_community():
     url = "https://data.sensor.community/static/v2/data.json"
     try:
-        dados = buscar_json(url, 40)
+        dados = buscar_json(url)
     except Exception:  # o servidor deles às vezes falha uma vez: tenta de novo
-        dados = buscar_json(url, 40)
+        dados = buscar_json(url)
     locais = {}
     for item in dados:
         loc = item.get("location") or {}
@@ -96,7 +104,7 @@ def campo_opensensemap(sensor):
 
 def opensensemap():
     bbox = ",".join(str(x) for x in BBOX_BRASIL)
-    caixas = buscar_json(f"https://api.opensensemap.org/boxes?bbox={bbox}&full=true", 40)
+    caixas = buscar_json(f"https://api.opensensemap.org/boxes?bbox={bbox}&full=true")
     estacoes = []
     for caixa in caixas:
         if caixa.get("exposure") == "indoor":
@@ -125,34 +133,36 @@ def opensensemap():
     return estacoes
 
 
-class handler(BaseHandler):
-    def do_GET(self):
-        self.executar(self.listar)
+def main(destino):
+    limite = datetime.now(timezone.utc) - MAX_IDADE
+    estacoes, falhas = [], []
+    with ThreadPoolExecutor(2) as pool:
+        tarefas = {"Sensor.Community": pool.submit(sensor_community), "openSenseMap": pool.submit(opensensemap)}
+        for rede, tarefa in tarefas.items():
+            try:
+                estacoes += tarefa.result()
+            except Exception as e:  # uma rede fora do ar não derruba a outra
+                print(f"{rede} falhou:", repr(e))
+                falhas.append(rede)
+    if len(falhas) == 2:
+        sys.exit("As duas redes falharam: mantém o arquivo anterior")
 
-    def listar(self):
-        limite = datetime.now(timezone.utc) - MAX_IDADE
-        estacoes, falhas = [], []
-        with ThreadPoolExecutor(2) as pool:
-            tarefas = {"Sensor.Community": pool.submit(sensor_community), "openSenseMap": pool.submit(opensensemap)}
-            for rede, tarefa in tarefas.items():
-                try:
-                    estacoes += tarefa.result()
-                except Exception as e:  # uma rede fora do ar não derruba a outra
-                    print(f"{rede} falhou:", repr(e))
-                    falhas.append(rede)
+    saida = []
+    for e in estacoes:
+        u = e["ultima"]
+        if not any(u.get(c) is not None for c in FAIXAS) or u["t"] < limite:
+            continue
+        saida.append([e["id"], e["rede"], e["nome"], round(e["lat"], 4), round(e["lng"], 4), int(u["t"].timestamp()),
+                      u.get("temp"), u.get("hum"), u.get("press"), u.get("pm25"), u.get("pm10")])
 
-        saida = []
-        for e in estacoes:
-            u = e["ultima"]
-            tem_dado = any(u.get(c) is not None for c in FAIXAS)
-            if not tem_dado or u["t"] < limite:
-                continue
-            saida.append([e["id"], e["rede"], e["nome"], round(e["lat"], 4), round(e["lng"], 4), int(u["t"].timestamp()),
-                          u.get("temp"), u.get("hum"), u.get("press"), u.get("pm25"), u.get("pm10")])
+    dados = {
+        "geradoEm": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "colunas": COLUNAS, "estacoes": saida, "total": len(saida), "falhas": falhas,
+    }
+    with open(destino, "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"{len(saida)} estações salvas em {destino}" + (f" (falhou: {', '.join(falhas)})" if falhas else ""))
 
-        self.responder(
-            200,
-            {"colunas": COLUNAS, "estacoes": saida, "total": len(saida), "falhas": falhas},
-            # Se uma rede falhou, a CDN guarda só por 1 min, para tentar de novo logo.
-            cache="public, s-maxage=60" if falhas else "public, s-maxage=600, stale-while-revalidate=1800",
-        )
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "externas.json")

@@ -1,0 +1,33 @@
+# Atualiza as estações de outras redes abertas (Sensor.Community e openSenseMap)
+# a cada 15 minutos. O externas.json vai para a branch "dados" e o site lê de
+# raw.githubusercontent.com. (O GitHub pode atrasar execuções agendadas alguns minutos.)
+name: Estações externas
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# O mesmo grupo do grade-mundial.yml: os dois escrevem na branch "dados", um de cada vez.
+concurrency:
+  group: branch-dados
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Buscar as estações
+        run: python scripts/gerar_externas.py "$RUNNER_TEMP/externas.json"
+      - name: Publicar na branch dados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publicar_dados.sh "$RUNNER_TEMP/externas.json"

@@ -5,7 +5,16 @@
  */
 
 const API_PUBLICA = "https://estacao-meteorologica-five.vercel.app";
-const GRADE_MUNDIAL = "https://raw.githubusercontent.com/rodrigo-boas/estacao-meteorologica/dados/mundo.json";
+// Arquivos gerados pelo GitHub Actions na branch "dados" (scripts/gerar_mundo.py e gerar_externas.py).
+const DADOS = "https://raw.githubusercontent.com/rodrigo-boas/estacao-meteorologica/dados";
+const GRADE_MUNDIAL = `${DADOS}/mundo.json`;
+const ESTACOES_EXTERNAS = `${DADOS}/externas.json`;
+
+async function pedirArquivo(url) {
+  const resposta = await fetch(url);
+  if (!resposta.ok) throw new Error(`${url.split("/").pop()}: erro ${resposta.status}`);
+  return resposta.json();
+}
 const API_BASE = ["localhost", "127.0.0.1", ""].includes(location.hostname) ? API_PUBLICA : "";
 
 const comData = (leitura) => (leitura ? { ...leitura, t: new Date(leitura.t) } : null);
@@ -40,10 +49,11 @@ const Api = {
   // Estações cadastradas no nosso mapa.
   estacoes: emCache(60000, async () => (await pedirJson("/api/estacoes")).estacoes.map(normalizarEstacao)),
 
-  // Estações de outras redes abertas (Sensor.Community e openSenseMap), só leitura.
-  // A API manda linhas compactas (são milhares); aqui viram objetos como as nossas estações.
+  // Estações de outras redes abertas (Sensor.Community e openSenseMap), só leitura,
+  // atualizadas a cada 15 min. Vêm em linhas compactas (são milhares); aqui viram objetos
+  // como as nossas estações.
   externas: emCache(600000, async () => {
-    const corpo = await pedirJson("/api/externas");
+    const corpo = await pedirArquivo(ESTACOES_EXTERNAS);
     return corpo.estacoes.map((linha) => {
       const e = Object.fromEntries(corpo.colunas.map((c, i) => [c, linha[i]]));
       const num = e.id.split("-").slice(1).join("-");
@@ -61,9 +71,7 @@ const Api = {
   // Grade mundial do Open-Meteo (gerada a cada 6 h pelo GitHub Actions, branch "dados").
   // Cada ponto alcança centenas de km, para o mapa de calor cobrir o mundo todo.
   mundo: emCache(1800000, async () => {
-    const resposta = await fetch(GRADE_MUNDIAL);
-    if (!resposta.ok) throw new Error(`Grade mundial: erro ${resposta.status}`);
-    const corpo = await resposta.json();
+    const corpo = await pedirArquivo(GRADE_MUNDIAL);
     return {
       geradoEm: new Date(corpo.geradoEm),
       pontos: [
