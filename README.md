@@ -24,12 +24,13 @@ Projeto de IoT (Projeto 08 · Meteorologia e clima) em **Feira de Santana (BA)**
 - **DHT22 + MQ2 → ENS160 + AHT21:** um só módulo I²C mede umidade, temperatura e qualidade do ar. Ele gasta bem menos energia que o MQ2, que precisa de aquecimento.
 - **LoRaWAN → Wi-Fi:** o ESP32 comprado não tem rádio LoRa.
 - **Supercapacitor → bateria de lítio recarregável.**
-- **Vários módulos → um módulo (protótipo):** o mapa combina a medição do módulo com uma estimativa regional (por enquanto simulada; no futuro, dados abertos como o Open-Meteo). O sistema continua aceitando mais módulos.
+- **Vários módulos → um módulo do grupo + mapa coletivo:** o grupo monta um módulo, e qualquer pessoa pode cadastrar a própria estação no mesmo mapa. Enquanto há poucas estações, uma estimativa regional simulada preenche o mapa.
 - As três temperaturas da média passam a vir do **AHT21, do BMP180 e do DS18B20**.
 
 ## Estrutura
 
-- [`web/`](web/): painel web com o mapa, as estações e o histórico. **Por enquanto usa dados simulados** ([`web/js/mock-data.js`](web/js/mock-data.js)).
+- [`web/`](web/): painel web com o mapa coletivo, a página de cada estação e o cadastro de estações. As estações vêm da API ([`web/js/api.js`](web/js/api.js)). Só a estimativa regional é simulada ([`web/js/mock-data.js`](web/js/mock-data.js)).
+- [`api/`](api/): API pública em Python (funções da Vercel + Firestore).
 - [`wokwi/`](wokwi/): firmware do ESP32 em C++ e simulação no Wokwi (circuito completo + Custom Chip do ENS160/AHT21).
 
 ## Site e API pública
@@ -57,8 +58,12 @@ Depois acesse http://localhost:8080. O mapa (Leaflet + OpenStreetMap) e os gráf
 
 ### Telas
 
-- **Mapa:** campo contínuo e animado ("ondas") de **calor**, **gases (eCO₂)** ou **umidade** sobre Feira de Santana. A visualização pode ser **Mapa de calor**, **Pontos** ou **Ambos**, e a **linha do tempo** reproduz as últimas 24 h. O módulo físico aparece com o valor medido.
-- **Módulo:** leituras atuais, as três temperaturas e a média, bateria e Wi-Fi, gráficos de 6/12/24 h, últimas leituras e exportação em CSV.
+- **Mapa:** campo contínuo e animado ("ondas") de **calor**, **gases (eCO₂)** ou **umidade**, com as visualizações **Mapa de calor**, **Pontos** ou **Ambos**.
+  - O filtro **Mostrar** alterna entre **Todas**, **Só reais** e **Só simuladas**.
+  - Cada estação aparece com o selo **Real** (núcleo cheio e ondas) ou **Simulada** (contorno tracejado).
+  - A estimativa regional simulada e a linha do tempo dela somem no filtro "Só reais".
+- **Estação:** leituras atuais, as três temperaturas e a média, bateria e Wi-Fi, gráficos de 6/12/24 h, últimas leituras e exportação em CSV.
+- **Cadastrar estação:** formulário aberto, com um mapa para marcar o local. Mostra o id e a chave da estação nova, com exemplos de envio.
 - **Sobre o projeto:** problema, funcionamento, hardware e ODS 11 e 13.
 
 As cores seguem a skill [`weather-dashboard-ui`](.claude/skills/weather-dashboard-ui/SKILL.md) (dark mode padrão, com botão para o tema claro).

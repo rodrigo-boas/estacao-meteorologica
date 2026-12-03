@@ -1,42 +1,24 @@
 /*
- * DADOS SIMULADOS (mock)
- * ----------------------
- * Nada aqui vem de um sensor de verdade. Este arquivo gera dados falsos, mas
- * realistas para Feira de Santana (BA), só para desenhar as telas.
+ * ESTIMATIVA REGIONAL SIMULADA
+ * ----------------------------
+ * As estações (reais e simuladas) vêm da API pública (js/api.js). Este arquivo só gera a
+ * "estimativa regional": uma grade de pontos inventados, mas realistas para Feira de
+ * Santana (BA), que preenche o mapa onde ainda não há estações. No mapa ela aparece
+ * sempre marcada como simulada e some no filtro "Reais".
+ * No futuro, pode vir de dados abertos (ex.: API gratuita do Open-Meteo).
  *
- * Como o mapa funciona com UM módulo só:
- *   1. O módulo físico (ESP32 + sensores) é o ponto medido de verdade.
- *   2. Em volta dele, uma GRADE REGIONAL de pontos estimados preenche o mapa.
- *      Aqui ela é inventada; no futuro pode vir de dados abertos
- *      (ex.: API gratuita do Open-Meteo, para temperatura, umidade e poluentes).
- *   3. O painel interpola tudo (IDW), dando mais peso ao módulo físico.
- * Se mais módulos forem montados depois, é só adicioná-los em STATIONS.
- *
- * Formato de uma leitura do módulo (o mesmo que o ESP32 vai enviar):
- * {
- *   t: Date,  tAht, tBmp, tDs: °C (três sensores),  temp: média (°C),
- *   hum: % (AHT21),  press: hPa (BMP180),
- *   aqi: 1..5, eco2: ppm, tvoc: ppb (ENS160),
- *   batV: V,  rssi: dBm
- * }
- * Uma leitura da grade regional tem só: { temp, hum, eco2, tvoc }.
+ * Uma leitura da grade tem: { temp, hum, eco2, tvoc }.
  */
 
 const CONFIG = {
   city: "Feira de Santana · BA",
   mapCenter: [-12.2580, -38.9580],
   mapZoom: 13,
-  altitude: 234, // m
   sleepMinutes: 15, // Deep Sleep: o ESP32 acorda e envia a cada N minutos
   historyHours: 24,
   gridSize: 15, // grade regional de 15 x 15 pontos (~850 m entre eles)
   gridSpanDeg: 0.06, // ± graus em volta do centro (~6,5 km)
 };
-
-// O módulo físico, no bairro Queimadinha (coordenada aproximada do bairro).
-const STATIONS = [
-  { id: "m01", name: "Módulo 01", place: "Queimadinha", lat: -12.2445, lng: -38.9620, alt: CONFIG.altitude },
-];
 
 /* ---------- Utilidades ---------- */
 
@@ -114,35 +96,6 @@ const NOW = Math.floor(Date.now() / STEP_MS) * STEP_MS;
 const STEPS = (CONFIG.historyHours * 60) / CONFIG.sleepMinutes;
 const TIMES = Array.from({ length: STEPS }, (_, i) => new Date(NOW - (STEPS - 1 - i) * STEP_MS));
 
-/* ---------- Histórico do módulo físico ---------- */
-
-function generateHistory(station, index) {
-  const rand = mulberry32(1000 + index * 97);
-  const noise = (a) => (rand() - 0.5) * 2 * a;
-  let batV = 4.12 - index * 0.08;
-
-  return TIMES.map((t) => {
-    const e = envAt(station.lat, station.lng, t);
-    const tAht = round(e.temp + 0.3 + noise(0.25));
-    const tBmp = round(e.temp + 0.7 + noise(0.25)); // fica perto do ESP32 e esquenta um pouco
-    const tDs = round(e.temp - 0.2 + noise(0.2));
-    const eco2 = Math.max(400, Math.round(e.eco2 + noise(35)));
-    const tvoc = Math.max(0, Math.round(e.tvoc + noise(18)));
-    batV = Math.max(3.3, batV - 0.0009 - rand() * 0.0006);
-    return {
-      t, tAht, tBmp, tDs,
-      temp: round((tAht + tBmp + tDs) / 3),
-      hum: round(e.hum + noise(1.5)),
-      press: round(1013.25 - station.alt / 8.3 + 1.2 * Math.sin((e.h / 12) * 2 * Math.PI) + noise(0.3)),
-      eco2, tvoc, aqi: aqiFrom(eco2, tvoc),
-      batV: round(batV, 2),
-      rssi: Math.round(-61 + noise(5)),
-    };
-  });
-}
-
-STATIONS.forEach((s, i) => { s.history = generateHistory(s, i); });
-
 /* ---------- Grade regional (estimativa) ---------- */
 
 const GRID = [];
@@ -166,11 +119,5 @@ const GRID = [];
   }
 }
 
-/* Interface que o app usa. No futuro, estas funções viram chamadas à API. */
-const DataSource = {
-  times: TIMES,
-  getStations: () => STATIONS,
-  getStation: (id) => STATIONS.find((s) => s.id === id),
-  latest: (station) => station.history[station.history.length - 1],
-  getGrid: () => GRID,
-};
+/* Interface que o app usa para a estimativa regional. */
+const Estimativa = { times: TIMES, grid: GRID };

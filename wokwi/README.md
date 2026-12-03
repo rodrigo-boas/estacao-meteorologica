@@ -31,7 +31,7 @@ A cada ciclo o ESP32:
 1. lê o AHT21, o BMP180, o DS18B20 e o ENS160;
 2. calcula a **média das três temperaturas**;
 3. conecta ao Wi-Fi (`Wokwi-GUEST` na simulação) e pega a **data e hora** por NTP;
-4. acende o LED da placa e envia a leitura (por enquanto no Serial, com o prefixo `DADOS:`, no mesmo formato JSON que o painel web usa);
+4. acende o LED da placa e envia a leitura em HTTPS para a API pública (`POST /api/leituras`), conferindo o certificado do servidor. A leitura também aparece no Serial com o prefixo `DADOS:`;
 5. dorme até o próximo ciclo.
 
 ## Simulação × placa real
@@ -41,6 +41,8 @@ No começo do `sketch.ino`:
 | Configuração | Wokwi | Placa real |
 |---|---|---|
 | `WIFI_SSID` / `WIFI_SENHA` | `Wokwi-GUEST` / vazio | rede do local |
+| `ESTACAO_ID` | `sim-wokwi` (aparece no mapa como **Simulada**) | `m01` (**Real**) |
+| `ESTACAO_CHAVE` | chave da `sim-wokwi` | chave da `m01` |
 | `INTERVALO_S` | `20` | `15 * 60` |
 | `USAR_DEEP_SLEEP` | `false` (o Wokwi não simula o Deep Sleep; a placa reinicia pelo watchdog) | `true` |
 
@@ -49,3 +51,11 @@ No começo do `sketch.ino`:
 - Clique no chip **ENS160 + AHT21** durante a simulação para mexer na temperatura, na umidade, no eCO₂ e no TVOC (o índice de qualidade do ar muda junto).
 - Clique no **BMP180** ou no **DS18B20** para mudar a temperatura e a pressão deles.
 - Gire o **potenciômetro** para simular a bateria descarregando.
+
+## Chave da estação
+
+O `sketch.ino` do repositório tem `ESTACAO_CHAVE = "COLE_A_CHAVE_AQUI"`. Sem a chave, o firmware lê os sensores normalmente, mas avisa no Serial que não enviou a leitura.
+
+- Cole a chave **só no Wokwi ou na placa**, nunca no GitHub.
+- A chave vem do cadastro da estação (página "Cadastrar estação" do site ou `POST /api/estacoes`) e aparece uma vez só.
+- Como o projeto do Wokwi é público, a chave colada lá fica visível. Por isso a simulação usa uma estação própria, a `sim-wokwi`, marcada como simulada. A chave da `m01` (real) só vai na placa.

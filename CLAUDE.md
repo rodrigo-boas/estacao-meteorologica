@@ -6,7 +6,9 @@ Guia para o Claude (e para quem mais mexer) neste repositório. Leia antes de al
 
 **Monitoramento Cidadão de Qualidade do Ar** (Projeto 08 · Meteorologia e clima), trabalho de IoT da disciplina da prof. Yanes Costa Nascimento. Grupo: Euzebio Souza, Rodrigo Miranda, Juan Souza e Lucas Augusto.
 
-- **Um único módulo físico**, instalado no bairro **Queimadinha, em Feira de Santana (BA)**. O mapa completa a cidade com uma estimativa regional (hoje simulada).
+- O grupo monta **um módulo físico** (estação `m01`, real), no bairro **Queimadinha, em Feira de Santana (BA)**.
+- O mapa é **coletivo**: qualquer pessoa cadastra a sua estação e ela aparece para todos.
+- Toda estação é **real** ou **simulada**, e o mapa mostra a diferença e permite filtrar. Enquanto há poucas estações, uma estimativa regional simulada preenche o mapa.
 - O módulo acorda do Deep Sleep, lê os sensores, faz a **média de três temperaturas** (AHT21, BMP180 e DS18B20), envia por **Wi-Fi** e volta a dormir.
 - Tudo é escrito em **português do Brasil**: textos da interface, comentários, README e mensagens de commit.
 
@@ -27,7 +29,10 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
 
 ## Estrutura
 
-- `web/`: painel em HTML, CSS e JS puros, **sem build**. Usa Leaflet 1.9.4 com tiles do OpenStreetMap e Chart.js 4, carregados por CDN. **Por enquanto todos os dados são simulados** (`web/js/mock-data.js`).
+- `web/`: painel em HTML, CSS e JS puros, **sem build**. Usa Leaflet 1.9.4 com tiles do OpenStreetMap e Chart.js 4, carregados por CDN.
+  - `js/api.js`: busca as estações e o histórico na API. Em localhost, usa a API publicada.
+  - `js/mock-data.js`: só a **estimativa regional simulada**.
+  - Nomes e locais das estações são escritos por qualquer pessoa: sempre passe por `esc()` antes de pôr no HTML.
   - `js/app.js`: rotas por hash (`#/mapa`, `#/estacao/m01`, `#/sobre`), telas e gráficos.
   - `js/field-layer.js`: camada do Leaflet que desenha o campo animado (calor, gases e umidade).
   - Abrir com `python -m http.server 8080 --directory web`.
@@ -47,7 +52,9 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
   - amarelo e vermelho só para alertas;
   - gradiente de 20% a 0% de opacidade abaixo das linhas dos gráficos.
 - O grupo aprovou as telas. Não mude o layout sem pedido.
-- Dados reais ainda não existem. Quando chegarem, troque só a fonte de dados (`DataSource`) e mantenha o formato do JSON que o firmware envia (`id`, `t`, `tAht`, `tBmp`, `tDs`, `temp`, `hum`, `press`, `aqi`, `eco2`, `tvoc`, `batV`, `rssi`, `ciclo`…).
+- Mantenha o formato do JSON que o firmware envia (`id`, `t`, `tAht`, `tBmp`, `tDs`, `temp`, `hum`, `press`, `aqi`, `eco2`, `tvoc`, `batV`, `rssi`, `ciclo`…).
+- Estações de outras pessoas podem não ter todos os sensores: mostre "—" e esconda os gráficos sem dados.
+- Simulado nunca pode parecer real: estação simulada tem selo "Simulada" e contorno tracejado, e a estimativa regional sempre diz que é simulada.
 
 ## API pública e hospedagem
 
@@ -69,7 +76,9 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
   - Nunca faça o site ler o banco direto.
 - **Segredos (nunca no repositório nem no chat):**
   - a chave do Firebase fica na variável `FIREBASE_SERVICE_ACCOUNT` da Vercel e em `R:\secrets\estacao-meteorologica\firebase-secret.json`;
-  - a chave da estação `m01` fica em `R:\secrets\estacao-meteorologica\m01-chave.json`.
+  - a chave da estação `m01` (real) fica em `R:\secrets\estacao-meteorologica\m01-chave.json`;
+  - a chave da `sim-wokwi` (simulada, usada no Wokwi) fica em `sim-wokwi-chave.json`, na mesma pasta;
+  - o `sketch.ino` do repositório tem `COLE_A_CHAVE_AQUI`, e quem cola a chave no Wokwi ou na placa é o usuário.
 - **Teste local:** um ambiente Python com `firebase-admin`, subindo cada `api/*.py` com `http.server`. Use uma estação de teste e apague os dados dela no fim.
 
 ## Firmware e Wokwi
