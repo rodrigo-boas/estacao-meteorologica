@@ -312,29 +312,55 @@ function renderMap() {
   const naRegiao = (p) => distKm(CENTRO, p) <= CONFIG.regiaoKm;
 
   // Pontos que entram no mapa de calor (e na estimativa do clique) para uma camada.
+  // A grade do modelo é o fundo ("base"); cada estação corrige o fundo até ~10 km dela.
+  // Leitura com mais de RECENTE_H horas não entra: o campo mostra o agora, não o passado.
+  const RECENTE_H = 3;
+  const ALCANCE_ESTACAO = { reachKm: 1.5, fadeKm: 8.5 };
+  const recente = (s) => Date.now() - s.ultima.t.getTime() <= RECENTE_H * 3600000;
   function pontosDoCampo(l = layerNow()) {
-    const est = [...filtradas(), ...externasVisiveis()].filter((s) => s.ultima && temValor(l.read(s.ultima)))
-      .map((s) => ({ lat: s.lat, lng: s.lng, value: l.read(s.ultima), weight: 2, estacao: s })); // medido: pesa mais
+    const est = [...filtradas(), ...externasVisiveis()].filter((s) => s.ultima && recente(s) && temValor(l.read(s.ultima)))
+      .map((s) => ({ lat: s.lat, lng: s.lng, value: l.read(s.ultima), weight: 2, ...ALCANCE_ESTACAO, estacao: s }));
     const gr = usaEstimativa() ? grid.filter((g) => temValor(valorGrade(g, l)))
-      .map((g) => ({ lat: g.lat, lng: g.lng, value: valorGrade(g, l), reachKm: g.reachKm, fadeKm: g.fadeKm })) : [];
+      .map((g) => ({ lat: g.lat, lng: g.lng, value: valorGrade(g, l), reachKm: g.reachKm, fadeKm: g.fadeKm, base: true })) : [];
     return [...gr, ...est];
   }
 
-  // Estimativa num lugar qualquer: a mesma mistura do mapa de calor (FieldLayer), em km.
+  // Estimativa num lugar qualquer: a mesma conta do mapa de calor (FieldLayer), em km.
+  // Fundo = média ponderada da grade; cada estação soma a diferença entre o que mediu e o
+  // fundo no lugar dela, cada vez menos com a distância.
   function estimarEm(lat, lng, l) {
-    let num = 0, den = 0;
+    const pts = pontosDoCampo(l);
+    const taperDe = (p, d) => (d <= p.reachKm ? 1 : 1 - (d - p.reachKm) / p.fadeKm);
+    const fundo = (a) => {
+      let num = 0, den = 0;
+      for (const p of pts) {
+        if (!p.base) continue;
+        const d = distKm(a, p), t = taperDe(p, d);
+        if (t <= 0) continue;
+        const w = t / (d * d + 0.2);
+        num += w * p.value; den += w;
+      }
+      return den ? num / den : null;
+    };
+    const aqui = { lat, lng };
+    const f = fundo(aqui);
+    let eDif = 0, eVal = 0, eDen = 0, forca = 0;
     const perto = [];
-    for (const p of pontosDoCampo(l)) {
-      const d = distKm({ lat, lng }, p);
-      const reach = p.reachKm ?? 2.5, fade = p.fadeKm ?? 2.5;
-      const taper = d <= reach ? 1 : 1 - (d - reach) / fade;
-      if (taper <= 0) continue;
-      const w = ((p.weight || 1) * taper) / (d * d + 0.2);
-      num += w * p.value;
-      den += w;
-      if (p.estacao) perto.push({ s: p.estacao, d });
+    for (const p of pts) {
+      if (p.base) continue;
+      const d = distKm(aqui, p), t = taperDe(p, d);
+      if (t <= 0) continue;
+      const suave = t * t * (3 - 2 * t);
+      forca = Math.max(forca, suave);
+      const w = (p.weight * suave) / (d * d + 0.2);
+      const fp = f === null ? null : fundo(p);
+      eVal += w * p.value;
+      if (fp !== null) eDif += w * (p.value - fp);
+      eDen += w;
+      perto.push({ s: p.estacao, d });
     }
-    return den ? { v: num / den, perto } : null;
+    if (f !== null) return { v: f + (eDen ? forca * (eDif / eDen) : 0), perto };
+    return eDen ? { v: eVal / eDen, perto } : null;
   }
 
   /* Painel lateral */
@@ -419,7 +445,8 @@ function renderMap() {
     $("legend").innerHTML = `
       <strong>${l.title}</strong>
       <div class="legend-bar" style="background:linear-gradient(90deg, ${samples.join(", ")})"></div>
-      <div class="legend-ticks">${l.ticks.map((v) => `<span style="left:${norm(v) * 100}%">${l.fmt(v)}</span>`).join("")}</div>
+      <div class="legend-ticks">${l.ticks.map((v) => `<span style="left:${norm(v) * 100}%;transform:translateX(-${norm(v) * 100}%)">${l.fmt(v)}</span>`).join("")}</div>
+      <button class="legend-toggle" type="button" aria-expanded="false">Símbolos do mapa</button>
       <div class="legend-keys">
         ${mapState.fonte !== "simuladas" ? `<span><i class="key-real"></i>Estação real (medida)</span>` : ""}
         ${mapState.fonte !== "reais" ? `<span><i class="key-sim"></i>Estação simulada</span>` : ""}
@@ -428,6 +455,13 @@ function renderMap() {
         <span class="legend-note">${usaEstimativa() ? "Mapa de calor: estações + modelo do Open-Meteo" : "Mapa de calor: só estações que medem de verdade"}</span>
       </div>`;
   }
+
+  // No celular a legenda começa compacta; um toque mostra os símbolos.
+  $("legend").addEventListener("click", (e) => {
+    if (!e.target.closest(".legend-toggle")) return;
+    const aberta = $("legend").classList.toggle("aberta");
+    e.target.setAttribute("aria-expanded", aberta);
+  });
 
   updateSidebar();
   updateLegend();
@@ -499,8 +533,10 @@ function renderMap() {
     let faixa = null;
     const faixaTela = () => {
       if (!faixa) {
-        const b = map.getBounds();
-        const vis = pts.filter((p) => b.contains([p.lat, p.lng]));
+        // Pontos que pintam alguma parte da tela (de perto, a grade está fora dela mas alcança).
+        const b = map.getBounds(), c = b.getCenter();
+        const raio = distKm(c, b.getNorthEast());
+        const vis = pts.filter((p) => distKm(c, p) <= raio + (p.reachKm ?? 0) + (p.fadeKm ?? 0));
         const vs = (vis.length ? vis : pts).map((p) => p.value);
         faixa = vs.reduce(([a, z], v) => [Math.min(a, v), Math.max(z, v)], [Infinity, -Infinity]);
       }

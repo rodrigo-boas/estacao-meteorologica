@@ -10,7 +10,8 @@
  * 3. Anima "ondas" (faixas que se movem dos focos para fora), como isolinhas vivas.
  *
  * Opções:
- *   points():  [{ lat, lng, value, weight?, reachKm?, fadeKm? }]
+ *   points():  [{ lat, lng, value, weight?, reachKm?, fadeKm?, base? }]
+ *              base: ponto do modelo (fundo). Os outros (estações) corrigem o fundo perto deles.
  *   color(v):  [r, g, b, alpha 0..1]
  *   norm(v):   valor normalizado 0..1 (usado nas ondas)
  *   cell:      tamanho da célula em px (menor = mais detalhe, mais lento)
@@ -64,6 +65,7 @@ const FieldLayer = L.Layer.extend({
   refresh() {
     const map = this._map;
     const tela = map.getSize();
+    if (!tela.x || !tela.y) return; // mapa ainda sem tamanho (página carregando ou escondida)
     const cell = this.opts.cell;
     // Área desenhada = tela + margem em cada lado, para o arrasto não mostrar borda vazia.
     const mx = Math.round(tela.x * this.opts.margem), my = Math.round(tela.y * this.opts.margem);
@@ -97,7 +99,7 @@ const FieldLayer = L.Layer.extend({
     const bloco = cell * 8;
     const nbx = Math.ceil(size.x / bloco), nby = Math.ceil(size.y / bloco);
     const blocos = new Array(nbx * nby);
-    const P = { x: [], y: [], v: [], w: [], reach: [], fade: [], alc2: [] };
+    const P = { x: [], y: [], v: [], w: [], reach: [], fade: [], alc2: [], base: [] };
     this.opts.points().forEach((p) => {
       const rKm = p.reachKm ?? this.opts.reachKm, fKm = p.fadeKm ?? this.opts.fadeKm;
       const escala = pxKm(p.lat);
@@ -106,7 +108,7 @@ const FieldLayer = L.Layer.extend({
       if (c.x < -alcance || c.y < -alcance || c.x > size.x + alcance || c.y > size.y + alcance) return;
       const n = P.x.length;
       P.x.push(c.x); P.y.push(c.y); P.v.push(p.value); P.w.push(p.weight || 1);
-      P.reach.push(reach); P.fade.push(fadeLen); P.alc2.push(alcance * alcance);
+      P.reach.push(reach); P.fade.push(fadeLen); P.alc2.push(alcance * alcance); P.base.push(p.base ? 1 : 0);
       const x0 = Math.max(0, Math.floor((c.x - alcance) / bloco)), x1 = Math.min(nbx - 1, Math.floor((c.x + alcance) / bloco));
       const y0 = Math.max(0, Math.floor((c.y - alcance) / bloco)), y1 = Math.min(nby - 1, Math.floor((c.y + alcance) / bloco));
       for (let by = y0; by <= y1; by++) for (let bx = x0; bx <= x1; bx++) {
@@ -115,7 +117,35 @@ const FieldLayer = L.Layer.extend({
       }
     });
     const X = Float64Array.from(P.x), Y = Float64Array.from(P.y), V = Float64Array.from(P.v), W = Float64Array.from(P.w);
-    const R = Float64Array.from(P.reach), F = Float64Array.from(P.fade), A2 = Float64Array.from(P.alc2);
+    const R = Float64Array.from(P.reach), F = Float64Array.from(P.fade), A2 = Float64Array.from(P.alc2), BASE = Uint8Array.from(P.base);
+
+    // Fundo (pontos "base", a grade do modelo) num lugar: média ponderada pela distância.
+    const fundoEm = (px, py, lista) => {
+      let num = 0, den = 0, cobre = 0;
+      for (let k = 0; k < lista.length; k++) {
+        const n = lista[k];
+        if (!BASE[n]) continue;
+        const dx = px - X[n], dy = py - Y[n], d2 = dx * dx + dy * dy;
+        if (d2 >= A2[n]) continue;
+        const d = Math.sqrt(d2);
+        const taper = d <= R[n] ? 1 : 1 - (d - R[n]) / F[n];
+        if (taper > cobre) cobre = taper;
+        const wt = (W[n] * taper) / (d2 + s2 + 1e-6);
+        num += wt * V[n];
+        den += wt;
+      }
+      return { v: den ? num / den : null, cobre };
+    };
+    // As estações não substituem o fundo: corrigem. Cada uma guarda a diferença entre o que
+    // mediu e o fundo no lugar dela, e essa diferença some suave com a distância.
+    const DIF = new Float64Array(X.length);
+    const limitar = (v, max) => Math.min(max - 1, Math.max(0, v));
+    for (let n = 0; n < X.length; n++) {
+      if (BASE[n]) continue;
+      const lista = blocos[limitar(Math.floor(Y[n] / bloco), nby) * nbx + limitar(Math.floor(X[n] / bloco), nbx)] || [];
+      const f = fundoEm(X[n], Y[n], lista).v;
+      DIF[n] = f === null ? NaN : V[n] - f;
+    }
 
     const values = new Float32Array(w * h);
     const fade = new Float32Array(w * h);
@@ -126,7 +156,7 @@ const FieldLayer = L.Layer.extend({
         const px = (i + 0.5) * cell;
         const lista = blocos[linhaBloco + Math.floor(px / bloco)];
         if (!lista) continue;
-        let num = 0, den = 0, cobre = 0;
+        let bNum = 0, bDen = 0, bCobre = 0, eDif = 0, eVal = 0, eDen = 0, eForca = 0;
         for (let k = 0; k < lista.length; k++) {
           const n = lista[k];
           const dx = px - X[n], dy = py - Y[n];
@@ -134,15 +164,29 @@ const FieldLayer = L.Layer.extend({
           if (d2 >= A2[n]) continue;
           const d = Math.sqrt(d2);
           const taper = d <= R[n] ? 1 : 1 - (d - R[n]) / F[n];
-          if (taper > cobre) cobre = taper;
-          const wt = (W[n] * taper) / (d2 + s2 + 1e-6);
-          num += wt * V[n];
-          den += wt;
+          if (BASE[n]) {
+            if (taper > bCobre) bCobre = taper;
+            const wt = (W[n] * taper) / (d2 + s2 + 1e-6);
+            bNum += wt * V[n];
+            bDen += wt;
+          } else {
+            const suave = taper * taper * (3 - 2 * taper); // some sem degrau na borda
+            if (suave > eForca) eForca = suave;
+            const wt = (W[n] * suave) / (d2 + s2 + 1e-6);
+            eVal += wt * V[n];
+            if (DIF[n] === DIF[n]) eDif += wt * DIF[n];
+            eDen += wt;
+          }
         }
         const idx = j * w + i;
-        values[idx] = den ? num / den : 0;
-        // Longe de todos os pontos, o campo some aos poucos (não inventa dado longe).
-        fade[idx] = cobre;
+        if (bDen) {
+          values[idx] = bNum / bDen + (eDen ? eForca * (eDif / eDen) : 0);
+          fade[idx] = Math.max(bCobre, eForca);
+        } else {
+          // Sem fundo (ex.: filtro "Só reais"): só as estações, sumindo longe delas.
+          values[idx] = eDen ? eVal / eDen : 0;
+          fade[idx] = eForca;
+        }
       }
     }
     this._grid = { w, h, values, fade };

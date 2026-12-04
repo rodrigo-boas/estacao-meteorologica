@@ -208,7 +208,8 @@ h3 { font-size: 0.95rem; margin: 0 0 10px; font-weight: 600; }
 .legend { width: 260px; gap: 6px; }
 .legend-bar { height: 10px; border-radius: 999px; border: 1px solid var(--border-subtle); }
 .legend-ticks { position: relative; height: 14px; margin: 0 8px; font-size: 0.7rem; color: var(--text-secondary); }
-.legend-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.legend-ticks span { position: absolute; white-space: nowrap; } /* deslocamento proporcional: as pontas não saem da caixa */
+.legend-toggle { display: none; }
 .legend-keys { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; color: var(--text-secondary); font-size: 0.75rem; }
 .legend-keys i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 .key-real { background: var(--text-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-primary) 25%, transparent); }
@@ -386,6 +387,7 @@ code { background: var(--bg-primary); border: 1px solid var(--border-subtle); bo
 
 .cadastro { max-width: 1100px; }
 .cadastro-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; align-items: start; }
+.cadastro-grid > *, .form fieldset { min-width: 0; } /* deixa o formulário encolher no celular */
 .form { display: flex; flex-direction: column; gap: 14px; }
 .form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--text-secondary); font-weight: 500; }
 .form input[type="text"], .form input:not([type]), .form input[type="number"] {
@@ -400,6 +402,7 @@ code { background: var(--bg-primary); border: 1px solid var(--border-subtle); bo
 .form label.radio b { color: var(--text-primary); }
 .form label.radio input { margin-top: 4px; accent-color: var(--text-primary); }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-row > *, .form input { min-width: 0; }
 .mini-map { height: 240px; border-radius: 10px; border: 1px solid var(--border-subtle); background: var(--bg-primary); }
 .linklike { border: 0; background: none; padding: 0; font: inherit; color: var(--text-primary); text-decoration: underline; cursor: pointer; }
 .btn-primary { background: var(--text-primary); color: var(--bg-primary); border-color: var(--text-primary); font-weight: 600; }
@@ -451,4 +454,30 @@ code { background: var(--bg-primary); border: 1px solid var(--border-subtle); bo
   .cadastro-grid { grid-template-columns: 1fr; }
   .flow { grid-template-columns: 1fr 1fr; }
   .page { padding: 16px; }
+}
+
+@media (max-width: 640px) {
+  /* Barra: marca e tema em cima, as três abas embaixo, sem quebrar palavras. */
+  .topbar { height: auto; flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; }
+  .brand { font-size: 1rem; white-space: nowrap; flex: 1; }
+  .nav { order: 3; flex-basis: 100%; gap: 2px; }
+  .nav a { flex: 1; text-align: center; white-space: nowrap; padding: 6px 4px; font-size: 0.85rem; }
+  .theme-toggle { width: 32px; height: 32px; }
+
+  .map-layout { grid-template-rows: 62vh auto; }
+  .map-wrap { min-height: 62vh; }
+
+  /* Legenda compacta: escala sempre visível, símbolos com um toque. */
+  .legend { width: 220px; bottom: 10px; left: 10px; padding: 8px 10px; gap: 4px; font-size: 0.75rem; }
+  .legend-ticks { font-size: 0.62rem; margin: 0 2px; }
+  .legend-toggle {
+    display: block; padding: 2px 0 0; border: 0; background: none; cursor: pointer; text-align: left;
+    color: var(--text-secondary); font: inherit; font-size: 0.7rem; text-decoration: underline;
+  }
+  .legend:not(.aberta) .legend-keys { display: none; }
+  .legend.aberta .legend-toggle { display: none; }
+
+  .leaflet-popup-content { margin: 10px 12px; font-size: 0.8rem; }
+  .module-label { font-size: 0.65rem; }
+  .module-label b { font-size: 0.8rem; }
 }
