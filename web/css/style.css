@@ -9,6 +9,7 @@
   --border-subtle: #334155;
   --text-primary: #F8FAFC;
   --text-secondary: #94A3B8;
+  --scale-neutral: #E2E8F0;  /* meio da escala de temperatura (nem frio nem quente) */
 
   /* Semânticas: iguais nos dois temas */
   --color-temp-hot: #F97316;
@@ -38,6 +39,7 @@
   --border-subtle: #E2E8F0;
   --text-primary: #0F172A;
   --text-secondary: #475569;
+  --scale-neutral: #94A3B8;
   --tiles-filter: saturate(0.3) brightness(1.03);
   color-scheme: light;
 }

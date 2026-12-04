@@ -133,6 +133,38 @@ def opensensemap():
     return estacoes
 
 
+def sem_duplicadas(estacoes):
+    """Muitos sensores mandam dados para as duas redes: o mesmo aparelho viraria duas
+    estações no mesmo lugar (e pesaria em dobro no mapa). Junta os que estão a ~100 m um
+    do outro, um de cada rede: fica o do openSenseMap (tem nome), completado com o que
+    só o Sensor.Community tiver."""
+    celula = lambda e: (round(e["lat"] * 1000), round(e["lng"] * 1000))
+    sc = {}
+    for e in estacoes:
+        if e["rede"] == "Sensor.Community":
+            sc.setdefault(celula(e), []).append(e)
+    juntadas = set()
+    for e in estacoes:
+        if e["rede"] != "openSenseMap":
+            continue
+        cy, cx = celula(e)
+        candidatos = [o for dy in (-1, 0, 1) for dx in (-1, 0, 1) for o in sc.get((cy + dy, cx + dx), [])
+                      if id(o) not in juntadas]
+        if not candidatos:
+            continue
+        # Dois aparelhos podem estar no mesmo lugar: o par é o de leitura mais parecida.
+        def diferenca(o):
+            a, b = e["ultima"].get("temp"), o["ultima"].get("temp")
+            return abs(a - b) if a is not None and b is not None else 99
+        par = min(candidatos, key=diferenca)
+        juntadas.add(id(par))
+        for campo, valor in par["ultima"].items():
+            if e["ultima"].get(campo) is None:
+                e["ultima"][campo] = valor
+    print(f"{len(juntadas)} estações duplicadas entre as duas redes foram juntadas")
+    return [e for e in estacoes if id(e) not in juntadas]
+
+
 def main(destino):
     limite = datetime.now(timezone.utc) - MAX_IDADE
     estacoes, falhas = [], []
@@ -148,7 +180,7 @@ def main(destino):
         sys.exit("As duas redes falharam: mantém o arquivo anterior")
 
     saida = []
-    for e in estacoes:
+    for e in sem_duplicadas(estacoes):
         u = e["ultima"]
         if not any(u.get(c) is not None for c in FAIXAS) or u["t"] < limite:
             continue

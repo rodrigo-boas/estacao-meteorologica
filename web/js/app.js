@@ -179,9 +179,12 @@ const SquareMarker = L.CircleMarker.extend({
 const LAYERS = {
   calor: {
     label: "Calor", title: "Temperatura",
-    // Escala ajustada ao clima de Feira de Santana (raramente abaixo de 20 °C).
-    stops: [[23, "--color-temp-cold"], [30, "--color-temp-hot"], [35, "--color-critical"]],
-    range: [23, 35], ticks: [23, 27, 30, 35],
+    // Escala do mundo todo: do frio do Sul (e do inverno) ao calor extremo.
+    // Uma escala só de Feira (23 a 35 °C) pintava tudo abaixo de 23 °C com o mesmo azul.
+    // Entre o frio e o quente passa por um tom neutro claro (azul → claro → laranja): misturar
+    // azul com laranja direto dá um cinza que some no mapa escuro.
+    stops: [[5, "--color-temp-cold"], [20, "--scale-neutral"], [33, "--color-temp-hot"], [40, "--color-critical"]],
+    range: [5, 40], ticks: [5, 15, 25, 35],
     alpha: (n, rel) => 0.12 + 0.58 * rel, legendAlpha: () => 1,
     read: (r) => r.temp, fmt: (v) => `${fmt(v)} °C`,
     minSpan: 4, // diferença mínima para as ondas: abaixo disso, variações pequenas não viram listras
@@ -492,10 +495,11 @@ function renderMap() {
 
   const field = new FieldLayer({ pane: "field", cell: 6, animate: !reduceMotion });
   const pointsLayer = L.layerGroup();
-  const gridRenderer = L.canvas({ padding: 0.3, tolerance: 3 });
+  // Um canvas só para os pontos da grade e as estações externas: com dois, o de cima
+  // "come" o mouse e o tooltip das estações de baixo não aparece.
+  const pontosRenderer = L.canvas({ padding: 0.3, tolerance: 4 });
   let gridMarkers = []; // um círculo (no canvas) por ponto da grade mundial
   const stationLayer = L.layerGroup().addTo(map);
-  const extRenderer = L.canvas({ padding: 0.3, tolerance: 4 });
   const extLayer = L.layerGroup();
   const extMarkers = new Map();
   // Quadrados menores com o mapa afastado, para milhares de estações não virarem um borrão.
@@ -634,7 +638,7 @@ function renderMap() {
       externas.forEach((s) => {
         let m = extMarkers.get(s.id);
         if (!m) {
-          m = new SquareMarker([s.lat, s.lng], { renderer: extRenderer, radius: tamanhoExt(), weight: 1, bubblingMouseEvents: false })
+          m = new SquareMarker([s.lat, s.lng], { renderer: pontosRenderer, radius: tamanhoExt(), weight: 1, bubblingMouseEvents: false })
             .bindPopup(() => popupExterna(s))
             .bindTooltip(() => { const v = valor(s); return `<b>${temValor(v) ? layerNow().fmt(v) : "sem este dado"}</b> · ${esc(s.nome)}`; }, { direction: "top" });
           extMarkers.set(s.id, m);
@@ -711,7 +715,7 @@ function renderMap() {
   Api.mundo()
     .then((e) => aplicar(() => {
       grid = e.grid; times = e.times; last = Math.max(0, times.length - 1);
-      gridMarkers = grid.map((g) => L.circleMarker([g.lat, g.lng], { renderer: gridRenderer, weight: 1, bubblingMouseEvents: false })
+      gridMarkers = grid.map((g) => L.circleMarker([g.lat, g.lng], { renderer: pontosRenderer, weight: 1, bubblingMouseEvents: false })
         .bindTooltip(() => { const v = valorGrade(g); return temValor(v) ? `Modelo (não medido): <b>${layerNow().fmt(v)}</b>` : ""; }, { direction: "top" }));
     }))
     .catch((e) => aplicar(() => { erroEstimativa = true; console.warn("Grade mundial:", e.message); }));
