@@ -9,6 +9,7 @@
 
 const app = document.getElementById("app");
 let activeMap = null;
+let vistaMapa = null; // centro e zoom do mapa: trocar o tema ou voltar de uma estação não perde o lugar
 let activeCharts = [];
 let activeTimers = [];
 let renderId = 0; // muda a cada troca de tela: respostas atrasadas da API são ignoradas
@@ -476,7 +477,8 @@ function renderMap() {
   const map = (activeMap = L.map("map", {
     zoomControl: true, worldCopyJump: false,
     maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1,
-  }).setView(CONFIG.mapCenter, CONFIG.mapZoom));
+  }).setView(vistaMapa ? vistaMapa.centro : CONFIG.mapCenter, vistaMapa ? vistaMapa.zoom : CONFIG.mapZoom));
+  map.on("moveend", () => { vistaMapa = { centro: map.getCenter(), zoom: map.getZoom() }; });
   // O menor zoom é o que ainda enche a largura da tela com um mundo só.
   const ajustarZoomMinimo = () => map.setMinZoom(Math.max(1, Math.ceil(Math.log2(map.getSize().x / 256))));
   ajustarZoomMinimo();
@@ -520,6 +522,16 @@ function renderMap() {
   map.on("movestart", () => invalidarFaixa());
   map.on("moveend", () => invalidarFaixa());
 
+  // Rótulos das estações: sempre visíveis só de perto e com poucas estações ativas na tela.
+  // Com muitas estações (ou de longe), o rótulo aparece ao passar o mouse.
+  const ROTULOS_ZOOM = 11, ROTULOS_MAX = 6;
+  function atualizarRotulos() {
+    const b = map.getBounds();
+    const ativas = filtradas().filter((s) => isOnline(s) && temValor(valor(s)) && b.contains([s.lat, s.lng])).length;
+    map.getContainer().classList.toggle("rotulos-on", map.getZoom() >= ROTULOS_ZOOM && ativas <= ROTULOS_MAX);
+  }
+  map.on("moveend", atualizarRotulos);
+
   function updateMap() {
     const t = tAgora();
     const l = layerNow();
@@ -561,9 +573,13 @@ function renderMap() {
 
     // Campo contínuo (calor / gases / umidade)
     if (mapState.view !== "pontos" && pts.length) {
+      // No tema claro o fundo do mapa é claro: cor mais densa e ondas mais fortes para aparecerem.
+      const claro = document.documentElement.dataset.theme === "light";
+      const reforco = claro ? 1.35 : 1;
       field.setOptions({
         points: () => pts,
-        color: (v) => [...scale(v), l.alpha(norm(v), rel(v))],
+        onda: claro ? 0.22 : 0.1,
+        color: (v) => [...scale(v), Math.min(0.9, l.alpha(norm(v), rel(v)) * reforco)],
         norm: rel, // as ondas saem dos focos do momento
       });
       if (!map.hasLayer(field)) field.addTo(map);
@@ -592,6 +608,7 @@ function renderMap() {
       const tem = temValor(v);
       const real = s.tipo === "real";
       const classes = ["module-marker", real ? "real" : "sim", tem ? "" : "vazio", isOnline(s) ? "" : "parado",
+        tem && isOnline(s) ? "fixo" : "", // só estação ativa pode ter o rótulo sempre visível
         usaEstimativa() && t !== last ? "dim" : ""].join(" ");
       const ondas = real && tem && isOnline(s) ? `<span class="pulse"></span><span class="pulse late"></span>` : "";
       const marker = L.marker([s.lat, s.lng], {
@@ -607,6 +624,7 @@ function renderMap() {
       marker.on("click", () => (location.hash = `#/estacao/${encodeURIComponent(s.id)}`));
       stationLayer.addLayer(marker);
     });
+    atualizarRotulos();
 
     // Estações de outras redes: quadrado (não é cadastrada aqui), sem ondas; clique abre os dados.
     if (usaExternas()) {

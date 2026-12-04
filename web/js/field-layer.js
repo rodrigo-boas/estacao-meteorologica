@@ -19,11 +19,12 @@
  *   fadeKm:    depois dela, o peso e o campo somem aos poucos nesta distância (não inventa dado longe)
  *   smoothDeg: suavização (em graus); evita "alvos" em volta de cada ponto
  *   animate:   liga/desliga as ondas
+ *   onda:      força das ondas (0,1 = a opacidade oscila entre 80% e 100%)
  *   margem:    fração da tela desenhada além de cada borda (o arrasto não mostra vazio)
  */
 const FieldLayer = L.Layer.extend({
   initialize(options) {
-    this.opts = Object.assign({ cell: 6, margem: 0.5, reachKm: 2.5, fadeKm: 2.5, smoothDeg: 0.004, animate: true, bands: 5, pane: "overlayPane" }, options);
+    this.opts = Object.assign({ cell: 6, margem: 0.5, reachKm: 2.5, fadeKm: 2.5, smoothDeg: 0.004, animate: true, bands: 5, onda: 0.1, pane: "overlayPane" }, options);
     this._phase = 0;
   },
 
@@ -199,7 +200,7 @@ const FieldLayer = L.Layer.extend({
     const { w, h, values, fade } = this._grid;
     const sctx = this._small.getContext("2d");
     const img = sctx.createImageData(w, h);
-    const { color, norm, bands, animate } = this.opts;
+    const { color, norm, bands, animate, onda } = this.opts;
     const twoPi = Math.PI * 2;
     for (let idx = 0; idx < values.length; idx++) {
       const f = fade[idx];
@@ -207,7 +208,7 @@ const FieldLayer = L.Layer.extend({
       const v = values[idx];
       const [r, g, b, a] = color(v);
       // Ondas: faixas que andam dos valores altos para os baixos.
-      const wave = animate ? 0.8 + 0.2 * Math.sin(norm(v) * bands * twoPi + this._phase) : 1;
+      const wave = animate ? 1 - onda + onda * Math.sin(norm(v) * bands * twoPi + this._phase) : 1;
       const o = idx * 4;
       img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b;
       img.data[o + 3] = Math.round(255 * a * f * wave);

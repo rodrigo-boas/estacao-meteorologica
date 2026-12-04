@@ -249,6 +249,9 @@ h3 { font-size: 0.95rem; margin: 0 0 10px; font-weight: 600; }
   background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: var(--shadow);
 }
 .module-label b { color: var(--text-primary); font-size: 0.92rem; }
+.module-label { display: none; pointer-events: none; }
+.rotulos-on .module-marker.fixo .module-label, .module-marker:hover .module-label { display: flex; }
+.module-marker:hover { z-index: 1; }
 .leaflet-marker-icon { cursor: pointer; }
 
 /* Leaflet nos tokens do tema */
