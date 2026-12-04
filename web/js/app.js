@@ -2,7 +2,7 @@
  * Telas do painel web.
  *   - Estações (reais e simuladas): API pública (js/api.js).
  *   - Estações de outras redes abertas (Sensor.Community e openSenseMap): externas.json (branch "dados").
- *   - Estimativa regional (modelo do Open-Meteo, não é medição): /api/estimativa.
+ *   - Estimativa do modelo do Open-Meteo (não é medição), grade mundial hora a hora: mundo.json (branch "dados").
  * Cores: só tokens do css/style.css (skill weather-dashboard-ui). Nada de cor literal aqui.
  * Textos que vêm da API (nome, local, id) são escritos por qualquer pessoa: sempre passam por esc().
  */
@@ -96,7 +96,8 @@ function tipoTag(st) {
 // Distância aproximada em km (suficiente para ordenar estações por proximidade).
 function distKm(a, b) {
   const rad = Math.PI / 180;
-  const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
+  const dLng = ((b.lng - a.lng + 540) % 360) - 180; // o caminho mais curto, mesmo cruzando o meridiano 180
+  const x = dLng * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
   const y = (b.lat - a.lat) * rad;
   return 6371 * Math.hypot(x, y);
 }
@@ -182,6 +183,7 @@ const LAYERS = {
     range: [23, 35], ticks: [23, 27, 30, 35],
     alpha: (n, rel) => 0.12 + 0.58 * rel, legendAlpha: () => 1,
     read: (r) => r.temp, fmt: (v) => `${fmt(v)} °C`,
+    minSpan: 4, // diferença mínima para as ondas: abaixo disso, variações pequenas não viram listras
   },
   gases: {
     label: "Gases", title: "Gases (eCO₂)",
@@ -189,6 +191,7 @@ const LAYERS = {
     range: [400, 1800], ticks: [400, 1000, 1500],
     alpha: (n, rel) => 0.08 + 0.3 * n + 0.35 * rel, legendAlpha: () => 1,
     read: (r) => r.eco2, fmt: (v) => `${Math.round(v)} ppm`,
+    minSpan: 80,
   },
   umidade: {
     label: "Umidade", title: "Umidade relativa",
@@ -196,6 +199,7 @@ const LAYERS = {
     range: [35, 97], ticks: [40, 60, 80, 95],
     alpha: (n, rel) => 0.05 + 0.3 * n + 0.35 * rel, legendAlpha: (n) => 0.15 + 0.85 * n,
     read: (r) => r.hum, fmt: (v) => `${Math.round(v)} %`,
+    minSpan: 15,
   },
 };
 
@@ -215,14 +219,12 @@ function renderMap() {
   // Tudo chega da API depois do mapa desenhado.
   let estacoes = [];
   let externas = [];
-  let grid = [];
-  let mundo = []; // grade mundial do Open-Meteo (só "agora", sem linha do tempo)
+  let grid = []; // grade mundial do Open-Meteo, hora a hora
   let times = [];
   let last = 0;
   let carregando = true;
   let erroApi = null;
   let erroEstimativa = false;
-  let estimativaPronta = false; // chegou ou falhou
   let erroExternas = false;
 
   app.innerHTML = `
@@ -285,7 +287,7 @@ function renderMap() {
           <summary>Como este mapa é feito</summary>
           <p><b>Estações reais</b> medem com sensores de verdade. <b>Estações simuladas</b> vêm de simulações (como o Wokwi) ou de testes, e aparecem com o selo "Simulada" e contorno tracejado.</p>
           <p><b>Estações externas</b> são de redes abertas de cidadãos (Sensor.Community e openSenseMap): medem de verdade, mas não são cadastradas aqui. Aparecem como quadrados e abrem a página da rede de origem.</p>
-          <p>Enquanto há poucas estações, uma <b>estimativa</b> preenche o mapa: uma grade fina em Feira (24 h, hora a hora) e uma grade larga no mundo todo (agora, atualizada a cada 6 h). Ela vem dos modelos de previsão do <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>: <b>não é medição</b>. O mapa de calor mistura as estações (com mais peso) e a estimativa. Escolha <b>Só reais</b> para ver apenas o que foi medido de verdade.</p>
+          <p>Enquanto há poucas estações, uma <b>estimativa</b> preenche o mapa: uma grade no mundo todo (um ponto a cada 6°, hora a hora, atualizada a cada 6 h). Clique em qualquer lugar do mapa para ver a estimativa dali. Ela vem dos modelos de previsão do <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>: <b>não é medição</b>. O mapa de calor mistura as estações (com mais peso) e a estimativa. Escolha <b>Só reais</b> para ver apenas o que foi medido de verdade.</p>
         </details>
       </aside>
 
@@ -305,20 +307,34 @@ function renderMap() {
   const externasVisiveis = () => (usaExternas() ? externas : []);
   const valor = (s) => (s.ultima ? layerNow().read(s.ultima) : null);
   const tAgora = () => (mapState.t < 0 || mapState.t > last ? last : mapState.t);
-  const valorGrade = (g) => { const r = g.series[tAgora()]; return r ? layerNow().read(r) : null; };
-  // Resumo e intensidade das cores olham só a região (estações de outras cidades não entram).
+  const valorGrade = (g, l = layerNow()) => { const r = g.series[tAgora()]; return r ? l.read(r) : null; };
   const CENTRO = { lat: CONFIG.mapCenter[0], lng: CONFIG.mapCenter[1] };
   const naRegiao = (p) => distKm(CENTRO, p) <= CONFIG.regiaoKm;
 
-  // Pontos que entram no mapa de calor agora.
-  function pontosDoCampo() {
-    const est = [...filtradas(), ...externasVisiveis()].filter((s) => temValor(valor(s)))
-      .map((s) => ({ lat: s.lat, lng: s.lng, value: valor(s), weight: 2 })); // medido: pesa mais
-    const gr = usaEstimativa() ? grid.filter((g) => temValor(valorGrade(g)))
-      .map((g) => ({ lat: g.lat, lng: g.lng, value: valorGrade(g) })) : [];
-    const mu = usaEstimativa() && tAgora() === last ? mundo.filter((m) => temValor(layerNow().read(m)))
-      .map((m) => ({ lat: m.lat, lng: m.lng, value: layerNow().read(m), reachKm: m.reachKm, fadeKm: m.fadeKm })) : [];
-    return [...mu, ...gr, ...est];
+  // Pontos que entram no mapa de calor (e na estimativa do clique) para uma camada.
+  function pontosDoCampo(l = layerNow()) {
+    const est = [...filtradas(), ...externasVisiveis()].filter((s) => s.ultima && temValor(l.read(s.ultima)))
+      .map((s) => ({ lat: s.lat, lng: s.lng, value: l.read(s.ultima), weight: 2, estacao: s })); // medido: pesa mais
+    const gr = usaEstimativa() ? grid.filter((g) => temValor(valorGrade(g, l)))
+      .map((g) => ({ lat: g.lat, lng: g.lng, value: valorGrade(g, l), reachKm: g.reachKm, fadeKm: g.fadeKm })) : [];
+    return [...gr, ...est];
+  }
+
+  // Estimativa num lugar qualquer: a mesma mistura do mapa de calor (FieldLayer), em km.
+  function estimarEm(lat, lng, l) {
+    let num = 0, den = 0;
+    const perto = [];
+    for (const p of pontosDoCampo(l)) {
+      const d = distKm({ lat, lng }, p);
+      const reach = p.reachKm ?? 2.5, fade = p.fadeKm ?? 2.5;
+      const taper = d <= reach ? 1 : 1 - (d - reach) / fade;
+      if (taper <= 0) continue;
+      const w = ((p.weight || 1) * taper) / (d * d + 0.2);
+      num += w * p.value;
+      den += w;
+      if (p.estacao) perto.push({ s: p.estacao, d });
+    }
+    return den ? { v: num / den, perto } : null;
   }
 
   /* Painel lateral */
@@ -337,7 +353,7 @@ function renderMap() {
       : erroApi ? "Não foi possível carregar as estações agora."
       : `${reais} ${reais === 1 ? "estação real" : "estações reais"} · ${sims} ${sims === 1 ? "simulada" : "simuladas"}`
         + (usaExternas() && externas.length ? ` · ${externas.length.toLocaleString("pt-BR")} de outras redes` : "")
-        + (usaEstimativa() ? (erroEstimativa ? " · estimativa indisponível agora" : " · + estimativa regional (modelo)") : "");
+        + (usaEstimativa() ? (erroEstimativa ? " · estimativa indisponível agora" : " · + estimativa do modelo no mundo todo") : "");
 
     $("timeline-control").hidden = !usaEstimativa() || !times.length;
     $("time-label").textContent = t === last ? "agora" : fmtDateTime(times[t]);
@@ -383,12 +399,11 @@ function renderMap() {
         </button>`;
     }).join("");
 
-    const vals = pontosDoCampo().filter(naRegiao).map((p) => p.value);
+    const aqui = estimarEm(CENTRO.lat, CENTRO.lng, l);
     const comDados = lista.filter((s) => s.ultima).length;
-    $("region-stats").innerHTML = vals.length ? `
-      <div class="summary-item"><span class="muted">Mínima na região</span><strong>${l.fmt(Math.min(...vals))}</strong></div>
-      <div class="summary-item"><span class="muted">Máxima na região</span><strong>${l.fmt(Math.max(...vals))}</strong></div>
-      <div class="summary-item"><span class="muted">Estações com dados</span><strong>${comDados}</strong></div>` : "";
+    $("region-stats").innerHTML = `
+      <div class="summary-item"><span class="muted">${usaEstimativa() ? "Estimativa em Feira" : "Medido em Feira"}</span><strong>${aqui ? l.fmt(aqui.v) : "—"}</strong></div>
+      <div class="summary-item"><span class="muted">Estações com dados</span><strong>${comDados}</strong></div>`;
   }
 
   /* Legenda com barra de gradiente */
@@ -409,8 +424,8 @@ function renderMap() {
         ${mapState.fonte !== "simuladas" ? `<span><i class="key-real"></i>Estação real (medida)</span>` : ""}
         ${mapState.fonte !== "reais" ? `<span><i class="key-sim"></i>Estação simulada</span>` : ""}
         ${usaExternas() ? `<span><i class="key-ext"></i>Estação de outra rede (medida)</span>` : ""}
-        ${usaEstimativa() && mapState.view !== "campo" ? `<span><i class="key-point"></i>Ponto da estimativa (modelo, não medido)</span>` : ""}
-        <span class="legend-note">${usaEstimativa() ? "Mapa de calor: estações + estimativa do Open-Meteo (Feira e mundo)" : "Mapa de calor: só estações que medem de verdade"}</span>
+        ${usaEstimativa() && mapState.view !== "campo" ? `<span><i class="key-point"></i>Ponto da grade do modelo (não medido)</span>` : ""}
+        <span class="legend-note">${usaEstimativa() ? "Mapa de calor: estações + modelo do Open-Meteo" : "Mapa de calor: só estações que medem de verdade"}</span>
       </div>`;
   }
 
@@ -423,17 +438,26 @@ function renderMap() {
   }
 
   /* Mapa */
-  const map = (activeMap = L.map("map", { zoomControl: true }).setView(CONFIG.mapCenter, CONFIG.mapZoom));
+  // Um mundo só: sem as cópias lado a lado (o mapa de calor e as estações não se repetem nelas).
+  const map = (activeMap = L.map("map", {
+    zoomControl: true, worldCopyJump: false,
+    maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1,
+  }).setView(CONFIG.mapCenter, CONFIG.mapZoom));
+  // O menor zoom é o que ainda enche a largura da tela com um mundo só.
+  const ajustarZoomMinimo = () => map.setMinZoom(Math.max(1, Math.ceil(Math.log2(map.getSize().x / 256))));
+  ajustarZoomMinimo();
+  map.on("resize", ajustarZoomMinimo);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxZoom: 19,
+    maxZoom: 19, noWrap: true,
     className: "map-tiles", // filtro do tema: escuro e neutro no dark, dessaturado no light
   }).addTo(map);
   map.createPane("field").style.zIndex = 350;
 
   const field = new FieldLayer({ pane: "field", cell: 6, animate: !reduceMotion });
   const pointsLayer = L.layerGroup();
-  let gridMarkers = [];
+  const gridRenderer = L.canvas({ padding: 0.3, tolerance: 3 });
+  let gridMarkers = []; // um círculo (no canvas) por ponto da grade mundial
   const stationLayer = L.layerGroup().addTo(map);
   const extRenderer = L.canvas({ padding: 0.3, tolerance: 4 });
   const extLayer = L.layerGroup();
@@ -469,7 +493,7 @@ function renderMap() {
     const norm = (v) => Math.min(1, Math.max(0, (v - l.range[0]) / (l.range[1] - l.range[0])));
     const ring = token("--bg-primary");
     const pts = pontosDoCampo();
-    const regiao = pts.filter(naRegiao);
+    const regiao = pts.filter((p) => p.estacao && naRegiao(p)); // estações medidas perto de Feira
     // Intensidade relativa ao que está na tela (em Feira ou na Europa, os focos se destacam).
     // Recalculada quando o mapa se move; a cor continua na escala absoluta.
     let faixa = null;
@@ -483,10 +507,14 @@ function renderMap() {
       return faixa;
     };
     invalidarFaixa = () => { faixa = null; };
-    const rel = (v) => { const [a, z] = faixaTela(); return z > a ? Math.min(1, Math.max(0, (v - a) / (z - a))) : 0.5; };
+    const rel = (v) => {
+      let [a, z] = faixaTela();
+      if (z - a < l.minSpan) { const meio = (a + z) / 2; a = meio - l.minSpan / 2; z = meio + l.minSpan / 2; }
+      return Math.min(1, Math.max(0, (v - a) / (z - a)));
+    };
 
     // Aviso quando o filtro não deixa nada para desenhar
-    const semDados = !carregando && (estimativaPronta || !usaEstimativa()) && !regiao.length;
+    const semDados = !carregando && !usaEstimativa() && !regiao.length;
     $("map-msg").hidden = !semDados;
     if (semDados) {
       const longe = pts.length ? " Afaste o zoom para ver as estações de outras redes pelo mundo." : "";
@@ -511,9 +539,9 @@ function renderMap() {
     if (usaEstimativa() && mapState.view !== "campo") {
       gridMarkers.forEach((m, i) => {
         const v = valorGrade(grid[i]);
-        const tem = temValor(v);
-        m.setStyle({ radius: mapState.view === "ambos" ? 4 : 7, color: ring, fillColor: tem ? rgbHex(scale(v)) : token("--text-secondary"), fillOpacity: tem ? 0.9 : 0.3 });
-        m.bindTooltip(tem ? `Estimativa do modelo (não medida): <b>${l.fmt(v)}</b>` : "Estimativa sem dado nesta hora", { direction: "top" });
+        if (!temValor(v)) { pointsLayer.removeLayer(m); return; } // ponto de outra camada (CO₂ × clima)
+        m.setStyle({ radius: mapState.view === "ambos" ? 3 : 5, color: ring, fillColor: rgbHex(scale(v)), fillOpacity: 0.9 });
+        if (!pointsLayer.hasLayer(m)) pointsLayer.addLayer(m);
       });
       if (!map.hasLayer(pointsLayer)) pointsLayer.addTo(map);
     } else if (map.hasLayer(pointsLayer)) {
@@ -552,7 +580,7 @@ function renderMap() {
       externas.forEach((s) => {
         let m = extMarkers.get(s.id);
         if (!m) {
-          m = new SquareMarker([s.lat, s.lng], { renderer: extRenderer, radius: tamanhoExt(), weight: 1 })
+          m = new SquareMarker([s.lat, s.lng], { renderer: extRenderer, radius: tamanhoExt(), weight: 1, bubblingMouseEvents: false })
             .bindPopup(() => popupExterna(s))
             .bindTooltip(() => { const v = valor(s); return `<b>${temValor(v) ? layerNow().fmt(v) : "sem este dado"}</b> · ${esc(s.nome)}`; }, { direction: "top" });
           extMarkers.set(s.id, m);
@@ -627,14 +655,39 @@ function renderMap() {
     .then((lista) => aplicar(() => { externas = lista.filter((s) => s.ultima); }))
     .catch((e) => aplicar(() => { erroExternas = true; console.warn("Externas:", e.message); }));
   Api.mundo()
-    .then((m) => aplicar(() => { mundo = m.pontos; }))
-    .catch((e) => console.warn("Grade mundial:", e.message)); // sem ela, o campo fica só perto dos pontos
-  Api.estimativa()
     .then((e) => aplicar(() => {
-      grid = e.grid; times = e.times; last = Math.max(0, times.length - 1); estimativaPronta = true;
-      gridMarkers = grid.map((g) => L.circleMarker([g.lat, g.lng], { weight: 1.5, fillOpacity: 0.9 }).addTo(pointsLayer));
+      grid = e.grid; times = e.times; last = Math.max(0, times.length - 1);
+      gridMarkers = grid.map((g) => L.circleMarker([g.lat, g.lng], { renderer: gridRenderer, weight: 1, bubblingMouseEvents: false })
+        .bindTooltip(() => { const v = valorGrade(g); return temValor(v) ? `Modelo (não medido): <b>${layerNow().fmt(v)}</b>` : ""; }, { direction: "top" }));
     }))
-    .catch((e) => aplicar(() => { erroEstimativa = true; estimativaPronta = true; console.warn("Estimativa:", e.message); }));
+    .catch((e) => aplicar(() => { erroEstimativa = true; console.warn("Grade mundial:", e.message); }));
+
+  /* Clique em qualquer lugar: estimativa daquele ponto (as 3 camadas) */
+  map.on("click", (e) => {
+    const { lat } = e.latlng;
+    const lng = ((e.latlng.lng + 540) % 360) - 180;
+    const linhas = Object.values(LAYERS).map((l) => {
+      const r = estimarEm(lat, lng, l);
+      return `<tr><td>${l.title}</td><td><b>${r ? l.fmt(r.v) : "—"}</b></td></tr>`;
+    }).join("");
+    const perto = estimarEm(lat, lng, LAYERS.calor)?.perto ?? [];
+    const maisPerto = perto.sort((a, b) => a.d - b.d)[0];
+    const origem = !usaEstimativa()
+      ? (perto.length ? "Só das estações que medem de verdade, perto daqui." : "Nenhuma estação perto daqui. Escolha <b>Todas</b> para ver a estimativa do modelo.")
+      : maisPerto
+        ? `Modelo do Open-Meteo corrigido pela estação <b>${esc(maisPerto.s.nome)}</b>, a ${fmt(maisPerto.d, 1)} km.`
+        : "Modelo do Open-Meteo (sem estação perto daqui). Não é medição.";
+    L.popup({ maxWidth: 260 })
+      .setLatLng(e.latlng)
+      .setContent(`
+        <div class="ext-popup">
+          <strong>Estimativa neste local</strong>
+          <div class="muted small">${fmt(Math.abs(lat), 2)}° ${lat < 0 ? "S" : "N"}, ${fmt(Math.abs(lng), 2)}° ${lng < 0 ? "O" : "L"}${tAgora() !== last && times[tAgora()] ? ` · ${fmtDateTime(times[tAgora()])}` : ""}</div>
+          <table>${linhas}</table>
+          <div class="muted small">${origem}</div>
+        </div>`)
+      .openOn(map);
+  });
 }
 
 /* ---------- Tela: Detalhe da estação ---------- */
@@ -1068,7 +1121,7 @@ function renderAbout() {
 
       <div class="card">
         <h2>Um mapa de todo mundo</h2>
-        <p>O grupo montou <b>um módulo</b>, no bairro Queimadinha. Pela <a href="#/cadastrar">página de cadastro</a> ou pela API, qualquer pessoa cadastra a própria estação e ela entra no mesmo mapa. Cada estação diz se é <b>real</b> (sensores no local) ou <b>simulada</b> (simulação ou teste), e o mapa permite filtrar. Estações de redes abertas de cidadãos (Sensor.Community e openSenseMap) também aparecem, marcadas como <b>externas</b>. Enquanto há poucas estações, uma estimativa regional do <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (modelo de previsão, não medição) preenche o restante do mapa.</p>
+        <p>O grupo montou <b>um módulo</b>, no bairro Queimadinha. Pela <a href="#/cadastrar">página de cadastro</a> ou pela API, qualquer pessoa cadastra a própria estação e ela entra no mesmo mapa. Cada estação diz se é <b>real</b> (sensores no local) ou <b>simulada</b> (simulação ou teste), e o mapa permite filtrar. Estações de redes abertas de cidadãos (Sensor.Community e openSenseMap) também aparecem, marcadas como <b>externas</b>. Enquanto há poucas estações, uma estimativa do <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (modelo de previsão, não medição) preenche o resto do mundo.</p>
       </div>
 
       <h2>Hardware do módulo</h2>

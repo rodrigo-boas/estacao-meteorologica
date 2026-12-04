@@ -12,6 +12,10 @@
     {
       "source": "/api/estacoes/:id/historico",
       "destination": "/api/historico?id=:id"
+    },
+    {
+      "source": "/dados/:arquivo",
+      "destination": "https://raw.githubusercontent.com/rodrigo-boas/estacao-meteorologica/dados/:arquivo"
     }
   ]
 }

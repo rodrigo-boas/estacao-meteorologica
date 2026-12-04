@@ -14,7 +14,6 @@ import secrets
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
-from urllib.request import Request, urlopen
 
 import firebase_admin
 from firebase_admin import credentials, firestore
@@ -130,13 +129,6 @@ def estacao_publica(doc_id, dados):
     publico["id"] = doc_id
     publico.setdefault("tipo", "real")
     return serializar(publico)
-
-
-def buscar_json(url, tempo_limite=20):
-    """Busca um JSON de outro serviço (Open-Meteo, Sensor.Community, openSenseMap)."""
-    pedido = Request(url, headers={"User-Agent": "estacao-meteorologica (projeto escolar)", "Accept": "application/json"})
-    with urlopen(pedido, timeout=tempo_limite) as resposta:
-        return json.loads(resposta.read())
 
 
 class BaseHandler(BaseHTTPRequestHandler):

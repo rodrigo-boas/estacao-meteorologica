@@ -8,7 +8,7 @@ Guia para o Claude (e para quem mais mexer) neste repositório. Leia antes de al
 
 - O grupo monta **um módulo físico** (estação `m01`, real), no bairro **Queimadinha, em Feira de Santana (BA)**.
 - O mapa é **coletivo**: qualquer pessoa cadastra a sua estação e ela aparece para todos.
-- Toda estação é **real** ou **simulada**, e o mapa mostra a diferença e permite filtrar. O mapa também mostra estações **externas** de redes abertas (Sensor.Community e openSenseMap, sem chave de acesso). Enquanto há poucas estações, uma estimativa regional do **Open-Meteo** (modelo de previsão, não medição) preenche o mapa.
+- Toda estação é **real** ou **simulada**, e o mapa mostra a diferença e permite filtrar. O mapa também mostra estações **externas** de redes abertas (Sensor.Community e openSenseMap, sem chave de acesso). Enquanto há poucas estações, uma estimativa do **Open-Meteo** (modelo de previsão, não medição) preenche o mundo todo, e clicar em qualquer lugar do mapa mostra a estimativa dali.
 - O módulo acorda do Deep Sleep, lê os sensores, faz a **média de três temperaturas** (AHT21, BMP180 e DS18B20), envia por **Wi-Fi** e volta a dormir.
 - Tudo é escrito em **português do Brasil**: textos da interface, comentários, README e mensagens de commit.
 
@@ -71,10 +71,11 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
   - `POST /api/leituras`: recebe a leitura, com `Authorization: Bearer <chave>`, no mesmo JSON do firmware;
   - `GET /api/historico?id=&horas=` ou `/api/estacoes/<id>/historico`: histórico de até 7 dias;
   - (as estações externas e a grade mundial não são rotas: veja abaixo, branch `dados`);
-  - `GET /api/estimativa`: grade de 5 × 5 pontos do Open-Meteo (temperatura, umidade e CO₂) das últimas 24 h, sem banco, cache de 1 h.
 - **Branch `dados`** (sem histórico, force-push por `scripts/publicar_dados.sh`; o site lê de `raw.githubusercontent.com`):
   - `externas.json`: estações de redes abertas, de `scripts/gerar_externas.py`, a cada 15 min (`.github/workflows/dados-externos.yml`). Sensor.Community no mundo todo (~10 mil, do `data.json` público deles) e openSenseMap só no Brasil. Linhas compactas; o painel desenha essas estações no canvas (`SquareMarker`), nunca uma `div` por estação. Já foi função da Vercel, mas baixar 8,5 MB com o cache vencido dava erro 504.
-  - `mundo.json`: grade mundial do Open-Meteo, de `scripts/gerar_mundo.py`, a cada 6 h (`.github/workflows/grade-mundial.yml`). O Open-Meteo limita 600 chamadas por minuto e a grade tem ~2.190 pontos (o script vai a 500 por minuto, ~5 min).
+  - `mundo.json`: grade mundial do Open-Meteo, hora a hora (25 h para trás e 8 h para a frente), de `scripts/gerar_mundo.py`, a cada 6 h (`.github/workflows/grade-mundial.yml`). É a única estimativa do mapa (a antiga grade de Feira, `/api/estimativa`, saiu) e alimenta a linha do tempo. O Open-Meteo limita 600 chamadas por minuto e a grade tem ~2.190 pontos (o script vai a 500 por minuto, ~5 min).
+  - O site lê esses arquivos por `/dados/<arquivo>` no próprio domínio (rewrite no `vercel.json`), porque redes como a do curso bloqueiam o `raw.githubusercontent.com`.
+  - O mapa tem um mundo só (`noWrap`, `maxBounds` e zoom mínimo pela largura da tela): o mapa de calor e as estações não se repetem nas cópias laterais.
   - Os dois workflows usam o mesmo grupo de `concurrency` para não sobrescrever um ao outro.
 - **Fontes externas:** só as que não pedem chave nem conta (o usuário não quer a WAQI nem a OpenAQ). O Open-Meteo permite 10 mil chamadas por dia e cada ponto da grade conta como uma: não aumente a grade nem diminua o cache sem conferir isso.
 - **Limites do plano gratuito do Firestore:** 50 mil leituras e 20 mil escritas por dia.

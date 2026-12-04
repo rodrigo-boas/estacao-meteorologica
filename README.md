@@ -24,12 +24,12 @@ Projeto de IoT (Projeto 08 · Meteorologia e clima) em **Feira de Santana (BA)**
 - **DHT22 + MQ2 → ENS160 + AHT21:** um só módulo I²C mede umidade, temperatura e qualidade do ar. Ele gasta bem menos energia que o MQ2, que precisa de aquecimento.
 - **LoRaWAN → Wi-Fi:** o ESP32 comprado não tem rádio LoRa.
 - **Supercapacitor → bateria de lítio recarregável.**
-- **Vários módulos → um módulo do grupo + mapa coletivo:** o grupo monta um módulo, e qualquer pessoa pode cadastrar a própria estação no mesmo mapa. O mapa também mostra estações de redes abertas de cidadãos, e uma estimativa regional do Open-Meteo preenche o resto enquanto há poucas estações.
+- **Vários módulos → um módulo do grupo + mapa coletivo:** o grupo monta um módulo, e qualquer pessoa pode cadastrar a própria estação no mesmo mapa. O mapa também mostra estações de redes abertas de cidadãos, e uma estimativa do Open-Meteo preenche o resto do mundo enquanto há poucas estações.
 - As três temperaturas da média passam a vir do **AHT21, do BMP180 e do DS18B20**.
 
 ## Estrutura
 
-- [`web/`](web/): painel web com o mapa coletivo, a página de cada estação e o cadastro de estações. As estações vêm da API ([`web/js/api.js`](web/js/api.js)). As estações externas e a estimativa regional também passam pela API.
+- [`web/`](web/): painel web com o mapa coletivo, a página de cada estação e o cadastro de estações. As estações vêm da API ([`web/js/api.js`](web/js/api.js)). As estações externas e a grade mundial são geradas pelo GitHub Actions ([`scripts/`](scripts/)) e o site as lê por `/dados/`.
 - [`api/`](api/): API pública em Python (funções da Vercel + Firestore).
 - [`wokwi/`](wokwi/): firmware do ESP32 em C++ e simulação no Wokwi (circuito completo + Custom Chip do ENS160/AHT21).
 
@@ -45,7 +45,6 @@ O painel está no ar em **https://estacao-meteorologica-five.vercel.app**. O map
 | `GET /api/estacoes/<id>/historico?horas=24` | Leituras das últimas horas (até 168) |
 | `externas.json` (branch `dados`) | Estações de redes abertas com a última leitura, a cada 15 min: [Sensor.Community](https://sensor.community) no mundo todo e [openSenseMap](https://opensensemap.org) no Brasil ([`scripts/gerar_externas.py`](scripts/gerar_externas.py)) |
 | `mundo.json` (branch `dados`) | Grade mundial do Open-Meteo (temperatura e umidade a cada 6°, CO₂ a cada 12°), gerada a cada 6 h pelo GitHub Actions ([`scripts/gerar_mundo.py`](scripts/gerar_mundo.py)) |
-| `GET /api/estimativa` | Estimativa regional de Feira de Santana nas últimas 24 h, vinda dos modelos do [Open-Meteo](https://open-meteo.com) (não é medição) |
 
 A API recusa valores fora das faixas físicas e aceita no máximo uma leitura a cada 10 s por estação. Os dados ficam no Firestore e as funções rodam na Vercel (pasta [`api/`](api/)).
 
@@ -65,8 +64,9 @@ Depois acesse http://localhost:8080. O mapa (Leaflet + OpenStreetMap) e os gráf
   - O filtro **Mostrar** alterna entre **Todas**, **Só reais** e **Só simuladas**. "Só reais" inclui as estações externas, que também medem de verdade.
   - Cada estação aparece com o selo **Real** (núcleo cheio e ondas) ou **Simulada** (contorno tracejado).
   - Estações de outras redes (Sensor.Community e openSenseMap) aparecem como quadrados com o selo **Externa**. O clique mostra a última leitura (inclusive PM2,5 e PM10) e o link para a rede de origem.
-  - A estimativa regional vem do Open-Meteo: uma grade de 5 × 5 pontos com temperatura, umidade e CO₂ hora a hora. Ela e a linha do tempo dela somem no filtro "Só reais".
-  - O mapa de calor é um campo só, no mundo todo: a grade mundial do Open-Meteo preenche tudo, e as estações e a grade fina de Feira dão o detalhe por cima. Estações próximas se misturam numa mancha só.
+  - A estimativa vem do Open-Meteo: uma grade mundial com temperatura, umidade e CO₂ hora a hora. Ela e a linha do tempo dela somem no filtro "Só reais".
+  - Clicar em qualquer lugar do mapa mostra a estimativa daquele ponto (temperatura, umidade e gases), corrigida pelas estações próximas.
+  - O mapa de calor é um campo só, no mundo todo: a grade mundial do Open-Meteo preenche tudo, e as estações dão o detalhe por cima. Estações próximas se misturam numa mancha só.
 - **Estação:** leituras atuais, as três temperaturas e a média, bateria e Wi-Fi, gráficos de 6/12/24 h, últimas leituras e exportação em CSV.
 - **Cadastrar estação:** formulário aberto, com um mapa para marcar o local. Mostra o id e a chave da estação nova, com exemplos de envio.
 - **Sobre o projeto:** problema, funcionamento, hardware e ODS 11 e 13.

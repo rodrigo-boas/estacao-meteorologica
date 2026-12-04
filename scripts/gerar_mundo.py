@@ -1,7 +1,10 @@
 """Gera a grade mundial do mapa de calor (web/js lê de raw.githubusercontent.com, branch "dados").
 
 Roda no GitHub Actions a cada 6 horas (.github/workflows/grade-mundial.yml).
-Não é medição: são os valores atuais dos modelos de previsão do Open-Meteo.
+Não é medição: são os valores dos modelos de previsão do Open-Meteo, hora a hora, das
+últimas 25 horas até 8 horas à frente (o site escolhe a hora atual e mostra as 24 anteriores
+na linha do tempo; as horas à frente cobrem o intervalo até a próxima execução).
+Pedir 2 dias de horas custa o mesmo que pedir só a hora atual: o Open-Meteo conta por ponto.
 - Clima (temperatura e umidade): um ponto a cada 6° (1.740 pontos, oceanos inclusive).
 - CO2 (modelo atmosférico CAMS): um ponto a cada 12° (450 pontos), porque varia pouco.
 
@@ -45,14 +48,15 @@ def respeitar_limite(n):
 def buscar_lote(base, variaveis, pontos):
     lats = ",".join(str(p[0]) for p in pontos)
     lngs = ",".join(str(p[1]) for p in pontos)
-    url = f"{base}?latitude={lats}&longitude={lngs}&current={variaveis}&timezone=GMT"
+    url = (f"{base}?latitude={lats}&longitude={lngs}&hourly={variaveis}"
+           "&past_days=1&forecast_days=2&timezone=GMT&timeformat=unixtime")
     for tentativa in range(4):
         respeitar_limite(len(pontos))
         try:
             pedido = Request(url, headers={"User-Agent": "estacao-meteorologica (projeto escolar)"})
             with urlopen(pedido, timeout=60) as r:
                 dados = json.loads(r.read())
-            return [d.get("current", {}) for d in (dados if isinstance(dados, list) else [dados])]
+            return [d.get("hourly", {}) for d in (dados if isinstance(dados, list) else [dados])]
         except HTTPError as e:
             if e.code != 429 or tentativa == 3:
                 raise
@@ -73,29 +77,47 @@ def arredondar(v, casas=1):
     return None if v is None else round(v, casas)
 
 
+def por_hora(series, horas, campo, casas):
+    """[[valor de cada ponto] para cada hora], alinhado pela lista de horas."""
+    indices = [{t: i for i, t in enumerate(h.get("time", []))} for h in series]
+    return [[arredondar(h[campo][ind[t]], casas) if t in ind else None for h, ind in zip(series, indices)]
+            for t in horas]
+
+
 def main(destino):
     pontos_clima, pontos_ar = grade(PASSO_CLIMA), grade(PASSO_AR)
     print("Clima:")
     clima = buscar_grade("https://api.open-meteo.com/v1/forecast", "temperature_2m,relative_humidity_2m", pontos_clima)
     print("CO2:")
     ar = buscar_grade("https://air-quality-api.open-meteo.com/v1/air-quality", "carbon_dioxide", pontos_ar)
+
+    agora = int(time.time())
+    horas = [t for t in clima[0]["time"] if agora - 25 * 3600 <= t <= agora + 8 * 3600]
     dados = {
         "fonte": "Open-Meteo (modelos de previsão; não é medição)",
         "atribuicao": "Dados: Open-Meteo.com (CC BY 4.0)",
         "geradoEm": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "passoClima": PASSO_CLIMA,
         "passoAr": PASSO_AR,
-        # [lat, lng, temperatura °C, umidade %] e [lat, lng, CO2 ppm]
-        "clima": [[lat, lng, arredondar(c.get("temperature_2m")), arredondar(c.get("relative_humidity_2m"), 0)]
-                  for (lat, lng), c in zip(pontos_clima, clima)],
-        "ar": [[lat, lng, arredondar(a.get("carbon_dioxide"), 0)] for (lat, lng), a in zip(pontos_ar, ar)],
+        "horas": [t * 1000 for t in horas],
+        # pontos: [lat, lng]; temp, hum e co2: uma lista por hora, com um valor por ponto
+        "clima": {
+            "pontos": [list(p) for p in pontos_clima],
+            "temp": por_hora(clima, horas, "temperature_2m", 1),
+            "hum": por_hora(clima, horas, "relative_humidity_2m", 0),
+        },
+        "ar": {
+            "pontos": [list(p) for p in pontos_ar],
+            "co2": por_hora(ar, horas, "carbon_dioxide", 0),
+        },
     }
-    vazios = sum(p[2] is None for p in dados["clima"])
+    atual = min(range(len(horas)), key=lambda i: abs(horas[i] - agora))
+    vazios = sum(v is None for v in dados["clima"]["temp"][atual])
     if vazios > len(pontos_clima) // 10:
         sys.exit(f"Pontos demais sem dado ({vazios}): não publica uma grade quebrada")
     with open(destino, "w", encoding="utf-8") as f:
         json.dump(dados, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"Grade salva em {destino}: {len(dados['clima'])} pontos de clima, {len(dados['ar'])} de CO2")
+    print(f"Grade salva em {destino}: {len(horas)} horas, {len(pontos_clima)} pontos de clima, {len(pontos_ar)} de CO2")
 
 
 if __name__ == "__main__":

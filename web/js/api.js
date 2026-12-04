@@ -6,14 +6,22 @@
 
 const API_PUBLICA = "https://estacao-meteorologica-five.vercel.app";
 // Arquivos gerados pelo GitHub Actions na branch "dados" (scripts/gerar_mundo.py e gerar_externas.py).
-const DADOS = "https://raw.githubusercontent.com/rodrigo-boas/estacao-meteorologica/dados";
-const GRADE_MUNDIAL = `${DADOS}/mundo.json`;
-const ESTACOES_EXTERNAS = `${DADOS}/externas.json`;
+// O site busca pelo próprio domínio (/dados/..., repassado pela Vercel ao GitHub: veja o vercel.json),
+// porque algumas redes, como a do curso, bloqueiam o raw.githubusercontent.com. Se falhar, tenta direto.
+const DADOS_GITHUB = "https://raw.githubusercontent.com/rodrigo-boas/estacao-meteorologica/dados";
 
-async function pedirArquivo(url) {
-  const resposta = await fetch(url);
-  if (!resposta.ok) throw new Error(`${url.split("/").pop()}: erro ${resposta.status}`);
-  return resposta.json();
+async function pedirArquivo(nome) {
+  let ultimoErro;
+  for (const base of [`${API_BASE}/dados`, DADOS_GITHUB]) {
+    try {
+      const resposta = await fetch(`${base}/${nome}`);
+      if (resposta.ok) return await resposta.json();
+      ultimoErro = new Error(`${nome}: erro ${resposta.status}`);
+    } catch (e) {
+      ultimoErro = e;
+    }
+  }
+  throw ultimoErro;
 }
 const API_BASE = ["localhost", "127.0.0.1", ""].includes(location.hostname) ? API_PUBLICA : "";
 
@@ -53,7 +61,7 @@ const Api = {
   // atualizadas a cada 15 min. Vêm em linhas compactas (são milhares); aqui viram objetos
   // como as nossas estações.
   externas: emCache(600000, async () => {
-    const corpo = await pedirArquivo(ESTACOES_EXTERNAS);
+    const corpo = await pedirArquivo("externas.json");
     return corpo.estacoes.map((linha) => {
       const e = Object.fromEntries(corpo.colunas.map((c, i) => [c, linha[i]]));
       const num = e.id.split("-").slice(1).join("-");
@@ -68,26 +76,30 @@ const Api = {
     });
   }),
 
-  // Grade mundial do Open-Meteo (gerada a cada 6 h pelo GitHub Actions, branch "dados").
+  // Grade mundial do Open-Meteo (gerada a cada 6 h pelo GitHub Actions), hora a hora.
+  // Devolve as 25 horas até a hora atual: { times: [Date], grid: [{ lat, lng, reachKm, fadeKm, series }] }.
   // Cada ponto alcança centenas de km, para o mapa de calor cobrir o mundo todo.
   mundo: emCache(1800000, async () => {
-    const corpo = await pedirArquivo(GRADE_MUNDIAL);
+    const corpo = await pedirArquivo("mundo.json");
+    const agora = Date.now();
+    let fim = corpo.horas.findLastIndex((t) => t <= agora);
+    if (fim < 0) fim = 0;
+    const ini = Math.max(0, fim - 24);
+    const idx = Array.from({ length: fim - ini + 1 }, (_, k) => ini + k);
+    const { clima, ar } = corpo;
     return {
       geradoEm: new Date(corpo.geradoEm),
-      pontos: [
-        ...corpo.clima.map(([lat, lng, temp, hum]) => ({ lat, lng, temp, hum, reachKm: 500, fadeKm: 400 })),
-        ...corpo.ar.map(([lat, lng, eco2]) => ({ lat, lng, eco2, reachKm: 1000, fadeKm: 800 })),
+      times: idx.map((h) => new Date(corpo.horas[h])),
+      grid: [
+        ...clima.pontos.map(([lat, lng], i) => ({
+          lat, lng, reachKm: 500, fadeKm: 400,
+          series: idx.map((h) => ({ temp: clima.temp[h][i], hum: clima.hum[h][i] })),
+        })),
+        ...ar.pontos.map(([lat, lng], i) => ({
+          lat, lng, reachKm: 1000, fadeKm: 800,
+          series: idx.map((h) => ({ eco2: ar.co2[h][i] })),
+        })),
       ],
-    };
-  }),
-
-  // Estimativa regional do Open-Meteo: { times: [Date], grid: [{ lat, lng, series: [{ temp, hum, eco2 }] }] }.
-  estimativa: emCache(1800000, async () => {
-    const corpo = await pedirJson("/api/estimativa");
-    return {
-      fonte: corpo.fonte,
-      times: corpo.horas.map((t) => new Date(t)),
-      grid: corpo.pontos.map((p) => ({ lat: p.lat, lng: p.lng, series: p.serie })),
     };
   }),
 

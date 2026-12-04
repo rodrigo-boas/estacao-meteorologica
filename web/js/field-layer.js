@@ -65,8 +65,10 @@ const FieldLayer = L.Layer.extend({
 
     // Quilômetros convertidos para pixels no zoom atual (1° de latitude ≈ 111 km).
     // map.project não arredonda (latLngToContainerPoint arredonda e daria 0 com o mapa afastado).
+    // Na projeção do mapa (Mercator), 1 km ocupa mais pixels longe do equador: 1 / cos(latitude).
     const z = map.getZoom();
-    const pxKm = map.project([c0.lat + 1, c0.lng], z).distanceTo(map.project(c0, z)) / 111;
+    const pxKmEquador = map.project([1, 0], z).distanceTo(map.project([0, 0], z)) / 111;
+    const pxKm = (lat) => pxKmEquador / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
 
     // Cada ponto tem um alcance: até "reach" pesa inteiro e, nos "fade" seguintes, o peso
     // cai suave até zero (sem degrau na borda). Estações alcançam poucos km; a grade
@@ -76,11 +78,13 @@ const FieldLayer = L.Layer.extend({
     const indices = new Map();
     this.opts.points().forEach((p) => {
       const rKm = p.reachKm ?? this.opts.reachKm, fKm = p.fadeKm ?? this.opts.fadeKm;
-      const reach = rKm * pxKm, fadeLen = Math.max(1, fKm * pxKm), alcance = reach + fadeLen;
+      const escala = pxKm(p.lat);
+      const reach = rKm * escala, fadeLen = Math.max(1, fKm * escala), alcance = reach + fadeLen;
       const c = map.latLngToContainerPoint([p.lat, p.lng]);
       if (c.x < -alcance || c.y < -alcance || c.x > size.x + alcance || c.y > size.y + alcance) return;
-      const chave = rKm + "/" + fKm;
-      if (!indices.has(chave)) indices.set(chave, { balde: Math.max(alcance, 32), baldes: new Map() });
+      // Um índice por alcance e faixa de latitude (o alcance em pixels cresce perto dos polos).
+      const chave = rKm + "/" + fKm + "/" + Math.round(Math.log2(escala / pxKmEquador));
+      if (!indices.has(chave)) indices.set(chave, { balde: Math.max(alcance * 2, 32), baldes: new Map() });
       const ind = indices.get(chave);
       const k = Math.floor(c.x / ind.balde) + "," + Math.floor(c.y / ind.balde);
       if (!ind.baldes.has(k)) ind.baldes.set(k, []);
