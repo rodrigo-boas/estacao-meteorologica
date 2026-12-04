@@ -60,8 +60,18 @@ const Api = {
   // Estações de outras redes abertas (Sensor.Community e openSenseMap), só leitura,
   // atualizadas a cada 15 min. Vêm em linhas compactas (são milhares); aqui viram objetos
   // como as nossas estações.
+  // Primeiro a rota /api/externas (a Vercel atualiza a cada 10 min enquanto houver visitas);
+  // se ela falhar ou demorar, o arquivo que o GitHub Actions grava na branch "dados".
   externas: emCache(600000, async () => {
-    const corpo = await pedirArquivo("externas.json");
+    let corpo;
+    try {
+      const resposta = await fetch(`${API_BASE}/api/externas`, { signal: AbortSignal.timeout(12000) });
+      if (!resposta.ok) throw new Error(`erro ${resposta.status}`);
+      corpo = await resposta.json();
+    } catch (e) {
+      console.warn("Externas pela API:", e.message, "(usando o arquivo da branch dados)");
+      corpo = await pedirArquivo("externas.json");
+    }
     return corpo.estacoes.map((linha) => {
       const e = Object.fromEntries(corpo.colunas.map((c, i) => [c, linha[i]]));
       const num = e.id.split("-").slice(1).join("-");

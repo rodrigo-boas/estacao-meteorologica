@@ -4,7 +4,7 @@
   "outputDirectory": "web",
   "functions": {
     "api/*.py": {
-      "includeFiles": "api/_comum.py",
+      "includeFiles": "api/_*.py",
       "maxDuration": 60
     }
   },

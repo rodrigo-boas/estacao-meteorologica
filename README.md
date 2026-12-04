@@ -33,7 +33,7 @@ Projeto de IoT (Projeto 08 · Meteorologia e clima) em **Feira de Santana (BA)**
 
 ## Estrutura
 
-- [`web/`](web/): painel web com o mapa coletivo, a página de cada estação e o cadastro de estações. As estações vêm da API ([`web/js/api.js`](web/js/api.js)). As estações externas e a grade mundial são geradas pelo GitHub Actions ([`scripts/`](scripts/)) e o site as lê por `/dados/`.
+- [`web/`](web/): painel web com o mapa coletivo, a página de cada estação e o cadastro de estações. As estações vêm da API ([`web/js/api.js`](web/js/api.js)). As estações externas vêm da rota `/api/externas`, e a grade mundial é gerada pelo GitHub Actions ([`scripts/`](scripts/)) e lida por `/dados/`.
 - [`api/`](api/): API pública em Python (funções da Vercel + Firestore).
 - [`wokwi/`](wokwi/): firmware do ESP32 em C++ e simulação no Wokwi (circuito completo + Custom Chip do ENS160/AHT21).
 
@@ -78,7 +78,7 @@ O painel está no ar em **https://estacao-meteorologica-five.vercel.app**. O map
 | `POST /api/estacoes` | Cadastra uma estação: `{"nome", "local", "lat", "lng", "tipo", "alt"?, "id"?}`, com `tipo` igual a `"real"` ou `"simulada"`. Devolve o `id` e a `chave` (guarde a chave, ela só aparece uma vez) |
 | `POST /api/leituras` | Envia uma leitura com o cabeçalho `Authorization: Bearer <chave>`. Corpo: `{"id", "temp", "hum", "press", "aqi", "eco2", "tvoc", ...}` |
 | `GET /api/estacoes/<id>/historico?horas=24` | Leituras das últimas horas (até 168) |
-| `externas.json` (branch `dados`) | Estações de redes abertas com a última leitura, a cada 15 min: [Sensor.Community](https://sensor.community) no mundo todo e [openSenseMap](https://opensensemap.org) no Brasil ([`scripts/gerar_externas.py`](scripts/gerar_externas.py)) |
+| `GET /api/externas` | Estações de redes abertas com a última leitura, atualizadas a cada 10 min: [Sensor.Community](https://sensor.community) no mundo todo e [openSenseMap](https://opensensemap.org) no Brasil ([`api/_externas.py`](api/_externas.py)). O `externas.json` da branch `dados` é a cópia de reserva |
 | `mundo.json` (branch `dados`) | Grade mundial do Open-Meteo (temperatura e umidade a cada 6°, CO₂ a cada 12°), gerada a cada 6 h pelo GitHub Actions ([`scripts/gerar_mundo.py`](scripts/gerar_mundo.py)) |
 
 A API recusa valores fora das faixas físicas e aceita no máximo uma leitura a cada 10 s por estação. Os dados ficam no Firestore e as funções rodam na Vercel (pasta [`api/`](api/)).
