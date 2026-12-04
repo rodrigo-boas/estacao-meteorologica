@@ -454,7 +454,8 @@ function renderMap() {
       <div class="legend-keys">
         ${mapState.fonte !== "simuladas" ? `<span><i class="key-real"></i>Estação real (medida)</span>` : ""}
         ${mapState.fonte !== "reais" ? `<span><i class="key-sim"></i>Estação simulada</span>` : ""}
-        ${usaExternas() ? `<span><i class="key-ext"></i>Estação de outra rede (medida)</span>` : ""}
+        ${usaExternas() ? `<span><i class="key-ext"></i>Estação de outra rede (medida)</span>
+          <span><i class="key-ext vazia"></i>Outra rede, sem este dado (ex.: só partículas)</span>` : ""}
         ${usaEstimativa() && mapState.view !== "campo" ? `<span><i class="key-point"></i>Ponto da grade do modelo (não medido)</span>` : ""}
         <span class="legend-note">${usaEstimativa() ? "Mapa de calor: estações + modelo do Open-Meteo" : "Mapa de calor: só estações que medem de verdade"}</span>
       </div>`;
@@ -640,16 +641,23 @@ function renderMap() {
         if (!m) {
           m = new SquareMarker([s.lat, s.lng], { renderer: pontosRenderer, radius: tamanhoExt(), weight: 1, bubblingMouseEvents: false })
             .bindPopup(() => popupExterna(s))
-            .bindTooltip(() => { const v = valor(s); return `<b>${temValor(v) ? layerNow().fmt(v) : "sem este dado"}</b> · ${esc(s.nome)}`; }, { direction: "top" });
+            .bindTooltip(() => {
+              const v = valor(s);
+              if (temValor(v)) return `<b>${layerNow().fmt(v)}</b> · ${esc(s.nome)}`;
+              // Muitas estações de redes abertas só medem partículas: não é defeito, é outro sensor.
+              const mede = [["temp", "temperatura"], ["hum", "umidade"], ["press", "pressão"], ["pm25", "PM2,5"], ["pm10", "PM10"]]
+                .filter(([k]) => temValor(s.ultima?.[k])).map(([, n]) => n);
+              return `${esc(s.nome)}<br><span class="muted">Não mede ${layerNow().title.toLowerCase()}${mede.length ? ` · mede ${mede.join(", ")}` : ""}</span>`;
+            }, { direction: "top" });
           extMarkers.set(s.id, m);
           extLayer.addLayer(m);
         }
         const v = valor(s);
         const tem = temValor(v);
-        m.setStyle({
-          color: tem ? fundo : semDado, fillColor: tem ? rgbHex(scale(v)) : fundo,
-          fillOpacity: apagada ? 0.4 : 0.95, opacity: apagada ? 0.4 : 1,
-        });
+        // Sem o dado desta camada: só o contorno, apagado (a estação funciona, mede outra coisa).
+        m.setStyle(tem
+          ? { color: fundo, fillColor: rgbHex(scale(v)), fillOpacity: apagada ? 0.4 : 0.95, opacity: apagada ? 0.4 : 1 }
+          : { color: semDado, fillColor: fundo, fillOpacity: 0, opacity: apagada ? 0.2 : 0.45 });
       });
       if (!map.hasLayer(extLayer)) extLayer.addTo(map);
     } else if (map.hasLayer(extLayer)) {

@@ -219,6 +219,7 @@ h3 { font-size: 0.95rem; margin: 0 0 10px; font-weight: 600; }
 .legend-note { font-size: 0.7rem; opacity: 0.85; }
 .key-point { border: 2px solid var(--text-secondary); }
 .legend-keys i.key-ext { border-radius: 2px; background: var(--text-secondary); }
+.legend-keys i.key-ext.vazia { background: transparent; border: 1px solid var(--text-secondary); opacity: 0.6; }
 
 /* Marcador do módulo físico: núcleo + duas ondas pulsando na cor do valor medido */
 .module-marker { position: relative; width: 22px; height: 22px; }
