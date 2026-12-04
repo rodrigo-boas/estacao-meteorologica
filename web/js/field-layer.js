@@ -18,10 +18,11 @@
  *   fadeKm:    depois dela, o peso e o campo somem aos poucos nesta distância (não inventa dado longe)
  *   smoothDeg: suavização (em graus); evita "alvos" em volta de cada ponto
  *   animate:   liga/desliga as ondas
+ *   margem:    fração da tela desenhada além de cada borda (o arrasto não mostra vazio)
  */
 const FieldLayer = L.Layer.extend({
   initialize(options) {
-    this.opts = Object.assign({ cell: 6, reachKm: 2.5, fadeKm: 2.5, smoothDeg: 0.004, animate: true, bands: 5, pane: "overlayPane" }, options);
+    this.opts = Object.assign({ cell: 6, margem: 0.5, reachKm: 2.5, fadeKm: 2.5, smoothDeg: 0.004, animate: true, bands: 5, pane: "overlayPane" }, options);
     this._phase = 0;
   },
 
@@ -31,6 +32,7 @@ const FieldLayer = L.Layer.extend({
     this._small = document.createElement("canvas");
     map.getPane(this.opts.pane).appendChild(this._canvas);
     map.on("moveend resize", this.refresh, this);
+    map.on("move", this._aoMover, this);
     this.refresh();
     this._loop();
   },
@@ -38,6 +40,7 @@ const FieldLayer = L.Layer.extend({
   onRemove(map) {
     cancelAnimationFrame(this._raf);
     map.off("moveend resize", this.refresh, this);
+    map.off("move", this._aoMover, this);
     this._canvas.remove();
   },
 
@@ -46,14 +49,29 @@ const FieldLayer = L.Layer.extend({
     if (this._map) this.refresh();
   },
 
+  /* Ao arrastar: o canvas tem meia tela de margem em cada lado e anda junto com o mapa.
+     Se o arrasto chegar perto do fim da margem, recalcula sem esperar o mapa parar. */
+  _aoMover() {
+    if (this._pendente || !this._origem) return;
+    const map = this._map, size = map.getSize();
+    const desvio = map.containerPointToLayerPoint([0, 0]).subtract(this._origem);
+    const folgaX = size.x * this.opts.margem * 0.6, folgaY = size.y * this.opts.margem * 0.6;
+    if (Math.abs(desvio.x) < folgaX && Math.abs(desvio.y) < folgaY) return;
+    this._pendente = requestAnimationFrame(() => { this._pendente = 0; this.refresh(); });
+  },
+
   /* Recalcula a interpolação (quando os dados ou a vista mudam). */
   refresh() {
     const map = this._map;
-    const size = map.getSize();
+    const tela = map.getSize();
     const cell = this.opts.cell;
+    // Área desenhada = tela + margem em cada lado, para o arrasto não mostrar borda vazia.
+    const mx = Math.round(tela.x * this.opts.margem), my = Math.round(tela.y * this.opts.margem);
+    const size = L.point(tela.x + 2 * mx, tela.y + 2 * my);
     const w = Math.ceil(size.x / cell);
     const h = Math.ceil(size.y / cell);
-    L.DomUtil.setPosition(this._canvas, map.containerPointToLayerPoint([0, 0]));
+    this._origem = map.containerPointToLayerPoint([0, 0]);
+    L.DomUtil.setPosition(this._canvas, this._origem.subtract([mx, my]));
     this._canvas.width = size.x;
     this._canvas.height = size.y;
     this._small.width = w;
@@ -73,54 +91,52 @@ const FieldLayer = L.Layer.extend({
     // Cada ponto tem um alcance: até "reach" pesa inteiro e, nos "fade" seguintes, o peso
     // cai suave até zero (sem degrau na borda). Estações alcançam poucos km; a grade
     // mundial alcança centenas, e assim o campo cobre o mundo e se mistura com as estações.
-    // Os pontos ficam em grades de "baldes" (uma por alcance): cada célula só olha os
-    // baldes vizinhos, senão milhares de estações travariam o mapa.
-    const indices = new Map();
+    // A tela é dividida em blocos de 8×8 células. Cada ponto se registra nos blocos que o
+    // alcance dele toca, e cada célula só percorre a lista do seu bloco: assim milhares de
+    // estações e a grade mundial não travam o mapa.
+    const bloco = cell * 8;
+    const nbx = Math.ceil(size.x / bloco), nby = Math.ceil(size.y / bloco);
+    const blocos = new Array(nbx * nby);
+    const P = { x: [], y: [], v: [], w: [], reach: [], fade: [], alc2: [] };
     this.opts.points().forEach((p) => {
       const rKm = p.reachKm ?? this.opts.reachKm, fKm = p.fadeKm ?? this.opts.fadeKm;
       const escala = pxKm(p.lat);
       const reach = rKm * escala, fadeLen = Math.max(1, fKm * escala), alcance = reach + fadeLen;
-      const c = map.latLngToContainerPoint([p.lat, p.lng]);
+      const c = map.latLngToContainerPoint([p.lat, p.lng]).add([mx, my]);
       if (c.x < -alcance || c.y < -alcance || c.x > size.x + alcance || c.y > size.y + alcance) return;
-      // Um índice por alcance e faixa de latitude (o alcance em pixels cresce perto dos polos).
-      const chave = rKm + "/" + fKm + "/" + Math.round(Math.log2(escala / pxKmEquador));
-      if (!indices.has(chave)) indices.set(chave, { balde: Math.max(alcance * 2, 32), baldes: new Map() });
-      const ind = indices.get(chave);
-      const k = Math.floor(c.x / ind.balde) + "," + Math.floor(c.y / ind.balde);
-      if (!ind.baldes.has(k)) ind.baldes.set(k, []);
-      ind.baldes.get(k).push({ x: c.x, y: c.y, v: p.value, w: p.weight || 1, reach, fadeLen });
-    });
-    const grupos = [...indices.values()];
-    const vizinhos = (px, py) => {
-      const lista = [];
-      for (const { balde, baldes } of grupos) {
-        const bx = Math.floor(px / balde), by = Math.floor(py / balde);
-        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-          const b = baldes.get(bx + dx + "," + (by + dy));
-          if (b) for (const p of b) lista.push(p);
-        }
+      const n = P.x.length;
+      P.x.push(c.x); P.y.push(c.y); P.v.push(p.value); P.w.push(p.weight || 1);
+      P.reach.push(reach); P.fade.push(fadeLen); P.alc2.push(alcance * alcance);
+      const x0 = Math.max(0, Math.floor((c.x - alcance) / bloco)), x1 = Math.min(nbx - 1, Math.floor((c.x + alcance) / bloco));
+      const y0 = Math.max(0, Math.floor((c.y - alcance) / bloco)), y1 = Math.min(nby - 1, Math.floor((c.y + alcance) / bloco));
+      for (let by = y0; by <= y1; by++) for (let bx = x0; bx <= x1; bx++) {
+        const k = by * nbx + bx;
+        (blocos[k] || (blocos[k] = [])).push(n);
       }
-      return lista;
-    };
+    });
+    const X = Float64Array.from(P.x), Y = Float64Array.from(P.y), V = Float64Array.from(P.v), W = Float64Array.from(P.w);
+    const R = Float64Array.from(P.reach), F = Float64Array.from(P.fade), A2 = Float64Array.from(P.alc2);
 
     const values = new Float32Array(w * h);
     const fade = new Float32Array(w * h);
     for (let j = 0; j < h; j++) {
       const py = (j + 0.5) * cell;
+      const linhaBloco = Math.floor(py / bloco) * nbx;
       for (let i = 0; i < w; i++) {
         const px = (i + 0.5) * cell;
+        const lista = blocos[linhaBloco + Math.floor(px / bloco)];
+        if (!lista) continue;
         let num = 0, den = 0, cobre = 0;
-        const pts = vizinhos(px, py);
-        for (let k = 0; k < pts.length; k++) {
-          const p = pts[k];
-          const dx = px - p.x, dy = py - p.y;
+        for (let k = 0; k < lista.length; k++) {
+          const n = lista[k];
+          const dx = px - X[n], dy = py - Y[n];
           const d2 = dx * dx + dy * dy;
+          if (d2 >= A2[n]) continue;
           const d = Math.sqrt(d2);
-          const taper = d <= p.reach ? 1 : 1 - (d - p.reach) / p.fadeLen;
-          if (taper <= 0) continue;
+          const taper = d <= R[n] ? 1 : 1 - (d - R[n]) / F[n];
           if (taper > cobre) cobre = taper;
-          const wt = (p.w * taper) / (d2 + s2 + 1e-6);
-          num += wt * p.v;
+          const wt = (W[n] * taper) / (d2 + s2 + 1e-6);
+          num += wt * V[n];
           den += wt;
         }
         const idx = j * w + i;
