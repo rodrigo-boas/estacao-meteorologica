@@ -316,15 +316,25 @@ function renderMap() {
   const naRegiao = (p) => distKm(CENTRO, p) <= CONFIG.regiaoKm;
 
   // Pontos que entram no mapa de calor (e na estimativa do clique) para uma camada.
-  // A grade do modelo é o fundo ("base"); cada estação corrige o fundo até ~10 km dela.
+  // A grade do modelo é o fundo ("base"); cada estação corrige o fundo até ~10 km dela
+  // (até ~4 km se não tiver estações próximas para conferir a leitura).
   // Leitura com mais de RECENTE_H horas não entra: o campo mostra o agora, não o passado.
   const RECENTE_H = 3;
   const ALCANCE_ESTACAO = { reachKm: 1.5, fadeKm: 8.5 };
   const recente = (s) => Date.now() - s.ultima.t.getTime() <= RECENTE_H * 3600000;
-  // Leitura que discorda demais do modelo no mesmo lugar (ex.: 31 °C de madrugada no inverno)
-  // quase sempre é sensor no sol, perto de uma parede quente ou dentro de casa. A estação
-  // continua no mapa, mas não pinta o mapa de calor nem entra na estimativa do clique.
-  const LIMITE_SUSPEITA = { calor: 8, umidade: 30 };
+  // Conferência das leituras antes de pintarem o mapa de calor (camadas calor e umidade).
+  // - Com pelo menos VIZINHAS_MIN estações a até VIZINHAS_KM: compara com a mediana delas.
+  //   Discordar muito de todas as vizinhas é sinal forte de problema no sensor.
+  // - Sem vizinhas suficientes: não há como conferir. A estação entra, mas corrige o mapa só
+  //   bem perto dela (ALCANCE_SOZINHA), e só sai se a diferença para o modelo for grosseira.
+  //   O modelo (um ponto a cada ~660 km) erra vários graus sozinho em montanha e no litoral,
+  //   então ele não serve para julgar diferenças pequenas: um microclima real seria descartado.
+  // A estação descartada continua no mapa, apagada, e o tooltip diz o motivo (sem inventar causa).
+  const CONFERENCIA = { calor: { vizinhas: 7, modelo: 15 }, umidade: { vizinhas: 30, modelo: 50 } };
+  const VIZINHAS_KM = 25, VIZINHAS_MIN = 2;
+  const ALCANCE_SOZINHA = { reachKm: 0.5, fadeKm: 3.5 };
+  const chaveCamada = (l) => Object.keys(LAYERS).find((k) => LAYERS[k] === l);
+
   let indiceGrade = null; // pontos da grade por célula de 12°, para achar os vizinhos rápido
   const fundoNaEstacao = (s, l) => {
     if (!grid.length) return null;
@@ -350,24 +360,56 @@ function renderMap() {
     }
     return den ? num / den : null;
   };
-  const cacheFundo = new Map(); // "camada|hora" → Map(id da estação → valor do modelo ali)
-  function suspeita(s, l = layerNow()) {
-    const chave = Object.keys(LAYERS).find((k) => LAYERS[k] === l);
-    const limite = LIMITE_SUSPEITA[chave];
+
+  // Resultado por estação: { tipo: "ok" | "sozinha" | "vizinhas" | "modelo", ref, n }.
+  // "vizinhas" e "modelo" ficam fora do mapa de calor; ref é a mediana das vizinhas ou o modelo.
+  const conferencias = new Map(); // chave → Map(id → resultado); guarda as últimas, por camada e hora
+  function conferir(s, l = layerNow()) {
+    const camada = chaveCamada(l), lim = CONFERENCIA[camada];
     const v = s.ultima ? l.read(s.ultima) : null;
-    if (!limite || !temValor(v)) return null;
-    const ck = chave + "|" + tAgora() + "|" + grid.length;
-    if (!cacheFundo.has(ck)) { cacheFundo.clear(); cacheFundo.set(ck, new Map()); }
-    const porEstacao = cacheFundo.get(ck);
-    if (!porEstacao.has(s.id)) porEstacao.set(s.id, fundoNaEstacao(s, l));
-    const f = porEstacao.get(s.id);
-    return f !== null && Math.abs(v - f) > limite ? f : null; // devolve o valor do modelo, para explicar
+    if (!lim || !temValor(v)) return { tipo: "ok" };
+    // Refaz quando muda a camada, a hora da grade, os dados ou a cada 10 min (o "recente" muda).
+    const chave = [camada, tAgora(), grid.length, estacoes.length, externas.length, Math.floor(Date.now() / 600000)].join("|");
+    if (!conferencias.has(chave)) {
+      const todas = [...estacoes, ...externas].filter((e) => e.ultima && recente(e) && temValor(l.read(e.ultima)));
+      // Índice por célula de 0,25° (~28 km): cada estação só olha as células vizinhas.
+      const celulas = new Map();
+      const cel = (e) => Math.floor(e.lat * 4) + "," + Math.floor(e.lng * 4);
+      todas.forEach((e) => { const k = cel(e); if (!celulas.has(k)) celulas.set(k, []); celulas.get(k).push(e); });
+      const porId = new Map();
+      todas.forEach((e) => {
+        const ve = l.read(e.ultima);
+        const cy = Math.floor(e.lat * 4), cx = Math.floor(e.lng * 4);
+        const viz = [];
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          for (const o of celulas.get(cy + dy + "," + (cx + dx)) || []) {
+            if (o === e || distKm(e, o) > VIZINHAS_KM) continue;
+            viz.push(l.read(o.ultima));
+          }
+        }
+        if (viz.length >= VIZINHAS_MIN) {
+          viz.sort((a, b) => a - b);
+          const meio = viz.length >> 1;
+          const mediana = viz.length % 2 ? viz[meio] : (viz[meio - 1] + viz[meio]) / 2;
+          porId.set(e.id, Math.abs(ve - mediana) > lim.vizinhas
+            ? { tipo: "vizinhas", ref: mediana, n: viz.length } : { tipo: "ok", n: viz.length });
+        } else {
+          const f = fundoNaEstacao(e, l);
+          porId.set(e.id, f !== null && Math.abs(ve - f) > lim.modelo ? { tipo: "modelo", ref: f } : { tipo: "sozinha" });
+        }
+      });
+      conferencias.set(chave, porId);
+      if (conferencias.size > 60) conferencias.delete(conferencias.keys().next().value); // as mais antigas saem
+    }
+    return conferencias.get(chave).get(s.id) || { tipo: "ok" };
   }
+  const descartada = (s, l) => { const c = conferir(s, l).tipo; return c === "vizinhas" || c === "modelo"; };
 
   function pontosDoCampo(l = layerNow()) {
     const est = [...filtradas(), ...externasVisiveis()]
-      .filter((s) => s.ultima && recente(s) && temValor(l.read(s.ultima)) && suspeita(s, l) === null)
-      .map((s) => ({ lat: s.lat, lng: s.lng, value: l.read(s.ultima), weight: 2, ...ALCANCE_ESTACAO, estacao: s }));
+      .filter((s) => s.ultima && recente(s) && temValor(l.read(s.ultima)) && !descartada(s, l))
+      .map((s) => ({ lat: s.lat, lng: s.lng, value: l.read(s.ultima), weight: 2, estacao: s,
+        ...(conferir(s, l).tipo === "sozinha" ? ALCANCE_SOZINHA : ALCANCE_ESTACAO) }));
     const gr = usaEstimativa() ? grid.filter((g) => temValor(valorGrade(g, l)))
       .map((g) => ({ lat: g.lat, lng: g.lng, value: valorGrade(g, l), reachKm: g.reachKm, fadeKm: g.fadeKm, base: true })) : [];
     return [...gr, ...est];
@@ -688,9 +730,13 @@ function renderMap() {
             .bindTooltip(() => {
               const v = valor(s);
               if (temValor(v)) {
-                const f = suspeita(s);
-                const nota = f !== null ? `<br><span class="muted">Longe do esperado aqui (modelo: ${layerNow().fmt(f)}): sensor no sol ou abrigado? Não entra no mapa de calor.</span>`
-                  : !recente(s) ? `<br><span class="muted">Última leitura ${timeAgo(s.ultima.t)}: antiga demais para o mapa de calor.</span>` : "";
+                const l = layerNow(), c = conferir(s);
+                const texto = !recente(s) ? `Última leitura ${timeAgo(s.ultima.t)}: antiga demais para o mapa de calor.`
+                  : c.tipo === "vizinhas" ? `Muito diferente das ${c.n} estações próximas (mediana: ${l.fmt(c.ref)}). Fica fora do mapa de calor.`
+                  : c.tipo === "modelo" ? `Sem estações próximas para conferir, e muito longe do modelo aqui (${l.fmt(c.ref)}). Fica fora do mapa de calor.`
+                  : c.tipo === "sozinha" ? "Sem estações próximas para conferir esta leitura: corrige o mapa só bem perto dela."
+                  : "";
+                const nota = texto ? `<br><span class="muted">${texto}</span>` : "";
                 return `<b>${layerNow().fmt(v)}</b> · ${esc(s.nome)}${nota}`;
               }
               // Muitas estações de redes abertas só medem partículas: não é defeito, é outro sensor.
@@ -705,7 +751,7 @@ function renderMap() {
         const tem = temValor(v);
         // Sem o dado desta camada: só o contorno, apagado (a estação funciona, mede outra coisa).
         m.setStyle(tem
-          ? { color: fundo, fillColor: rgbHex(scale(v)), fillOpacity: apagada || suspeita(s) !== null || !recente(s) ? 0.4 : 0.95, opacity: apagada ? 0.4 : 1 }
+          ? { color: fundo, fillColor: rgbHex(scale(v)), fillOpacity: apagada || descartada(s, layerNow()) || !recente(s) ? 0.4 : 0.95, opacity: apagada ? 0.4 : 1 }
           : { color: semDado, fillColor: fundo, fillOpacity: 0, opacity: apagada ? 0.2 : 0.45 });
       });
       if (!map.hasLayer(extLayer)) extLayer.addTo(map);
