@@ -2,8 +2,9 @@
 
 Roda no GitHub Actions a cada 6 horas (.github/workflows/grade-mundial.yml).
 Não é medição: são os valores dos modelos de previsão do Open-Meteo, hora a hora, das
-últimas 25 horas até 8 horas à frente (o site escolhe a hora atual e mostra as 24 anteriores
-na linha do tempo; as horas à frente cobrem o intervalo até a próxima execução).
+últimas 25 horas até 18 horas à frente (o site escolhe a hora atual e mostra as 24 anteriores
+na linha do tempo; as horas à frente cobrem o intervalo até a próxima execução, que o
+GitHub costuma atrasar: o agendamento de 6 h já levou 13 h para rodar).
 Pedir 2 dias de horas custa o mesmo que pedir só a hora atual: o Open-Meteo conta por ponto.
 - Clima (temperatura e umidade): um ponto a cada 6° (1.740 pontos, oceanos inclusive).
 - CO2 (modelo atmosférico CAMS): um ponto a cada 12° (450 pontos), porque varia pouco.
@@ -92,7 +93,7 @@ def main(destino):
     ar = buscar_grade("https://air-quality-api.open-meteo.com/v1/air-quality", "carbon_dioxide", pontos_ar)
 
     agora = int(time.time())
-    horas = [t for t in clima[0]["time"] if agora - 25 * 3600 <= t <= agora + 8 * 3600]
+    horas = [t for t in clima[0]["time"] if agora - 25 * 3600 <= t <= agora + 18 * 3600]
     dados = {
         "fonte": "Open-Meteo (modelos de previsão; não é medição)",
         "atribuicao": "Dados: Open-Meteo.com (CC BY 4.0)",

@@ -224,6 +224,7 @@ function renderMap() {
   let estacoes = [];
   let externas = [];
   let grid = []; // grade mundial do Open-Meteo, hora a hora
+  let versaoDados = 0; // sobe a cada busca nova (a página aberta busca de novo a cada 5 min)
   let times = [];
   let last = 0;
   let carregando = true;
@@ -369,7 +370,7 @@ function renderMap() {
     const v = s.ultima ? l.read(s.ultima) : null;
     if (!lim || !temValor(v)) return { tipo: "ok" };
     // Refaz quando muda a camada, a hora da grade, os dados ou a cada 10 min (o "recente" muda).
-    const chave = [camada, tAgora(), grid.length, estacoes.length, externas.length, Math.floor(Date.now() / 600000)].join("|");
+    const chave = [camada, tAgora(), versaoDados, Math.floor(Date.now() / 600000)].join("|");
     if (!conferencias.has(chave)) {
       const todas = [...estacoes, ...externas].filter((e) => e.ultima && recente(e) && temValor(l.read(e.ultima)));
       // Índice por célula de 0,25° (~28 km): cada estação só olha as células vizinhas.
@@ -724,10 +725,12 @@ function renderMap() {
       const apagada = usaEstimativa() && t !== last;
       externas.forEach((s) => {
         let m = extMarkers.get(s.id);
-        if (!m) {
+        if (m) m.s = s; // leitura nova da mesma estação
+        else {
           m = new SquareMarker([s.lat, s.lng], { renderer: pontosRenderer, radius: tamanhoExt(), weight: 1, bubblingMouseEvents: false })
-            .bindPopup(() => popupExterna(s))
+            .bindPopup(() => popupExterna(m.s))
             .bindTooltip(() => {
+              const s = m.s;
               const v = valor(s);
               if (temValor(v)) {
                 const l = layerNow(), c = conferir(s);
@@ -744,6 +747,7 @@ function renderMap() {
                 .filter(([k]) => temValor(s.ultima?.[k])).map(([, n]) => n);
               return `${esc(s.nome)}<br><span class="muted">Não mede ${layerNow().title.toLowerCase()}${mede.length ? ` · mede ${mede.join(", ")}` : ""}</span>`;
             }, { direction: "top" });
+          m.s = s;
           extMarkers.set(s.id, m);
           extLayer.addLayer(m);
         }
@@ -807,21 +811,42 @@ function renderMap() {
   });
 
   /* Dados da API (chegam depois do mapa já desenhado; cada parte pode falhar sozinha) */
-  const aplicar = (fn) => { if (minhaVez === renderId) { fn(); refreshAll(); } }; // ignora se já mudou de tela
-  Api.estacoes()
-    .then((lista) => { estacoes = lista; })
-    .catch((e) => { erroApi = e; console.warn("API:", e.message); })
-    .finally(() => aplicar(() => { carregando = false; }));
-  Api.externas()
-    .then((lista) => aplicar(() => { externas = lista.filter((s) => s.ultima); }))
-    .catch((e) => aplicar(() => { erroExternas = true; console.warn("Externas:", e.message); }));
-  Api.mundo()
-    .then((e) => aplicar(() => {
-      grid = e.grid; times = e.times; last = Math.max(0, times.length - 1);
-      gridMarkers = grid.map((g) => L.circleMarker([g.lat, g.lng], { renderer: pontosRenderer, weight: 1, bubblingMouseEvents: false })
-        .bindTooltip(() => { const v = valorGrade(g); return temValor(v) ? `Modelo (não medido): <b>${layerNow().fmt(v)}</b>` : ""; }, { direction: "top" }));
-    }))
-    .catch((e) => aplicar(() => { erroEstimativa = true; console.warn("Grade mundial:", e.message); }));
+  // Cada busca respeita o cache do api.js (estações 1 min, externas 10 min, grade 30 min):
+  // repetir só traz o que já mudou. Mesma resposta de antes = nada a redesenhar.
+  const aplicar = (fn) => { if (minhaVez === renderId) { fn(); versaoDados += 1; refreshAll(); } }; // ignora se já mudou de tela
+  let ultimas = {};
+  const novo = (nome, valor) => { if (ultimas[nome] === valor) return false; ultimas[nome] = valor; return true; };
+  function buscarDados() {
+    Api.estacoes()
+      .then((lista) => { if (novo("estacoes", lista)) aplicar(() => { estacoes = lista; erroApi = null; carregando = false; }); })
+      .catch((e) => aplicar(() => { if (carregando) erroApi = e; carregando = false; console.warn("API:", e.message); }));
+    Api.externas()
+      .then((lista) => { if (novo("externas", lista)) aplicar(() => {
+        externas = lista.filter((s) => s.ultima); erroExternas = false;
+        const ids = new Set(externas.map((s) => s.id)); // estação que saiu da rede sai do mapa
+        extMarkers.forEach((m, id) => { if (!ids.has(id)) { extLayer.removeLayer(m); extMarkers.delete(id); } });
+      }); })
+      .catch((e) => aplicar(() => { if (!externas.length) erroExternas = true; console.warn("Externas:", e.message); }));
+    Api.mundo()
+      .then((e) => { if (novo("mundo", e)) aplicar(() => {
+        const naHora = mapState.t < 0 ? -1 : times[mapState.t]?.getTime(); // a linha do tempo fica no mesmo horário
+        grid = e.grid; times = e.times; last = Math.max(0, times.length - 1);
+        if (naHora !== -1) { const i = times.findIndex((d) => d.getTime() === naHora); mapState.t = i < 0 ? -1 : i; }
+        gridMarkers.forEach((m) => pointsLayer.removeLayer(m));
+        gridMarkers = grid.map((g) => L.circleMarker([g.lat, g.lng], { renderer: pontosRenderer, weight: 1, bubblingMouseEvents: false })
+          .bindTooltip(() => { const v = valorGrade(g); return temValor(v) ? `Modelo (não medido): <b>${layerNow().fmt(v)}</b>` : ""; }, { direction: "top" }));
+      }); })
+      .catch((e) => aplicar(() => { if (!grid.length) erroEstimativa = true; console.warn("Grade mundial:", e.message); }));
+  }
+  buscarDados();
+  // A página aberta se atualiza sozinha: a cada 5 min e ao voltar para a aba (o navegador
+  // segura os timers de abas escondidas). Durante a reprodução da linha do tempo, espera.
+  const seAtualizar = () => {
+    if (minhaVez !== renderId) return document.removeEventListener("visibilitychange", seAtualizar); // já saiu do mapa
+    if (!mapState.playing && !document.hidden) buscarDados();
+  };
+  activeTimers.push(setInterval(seAtualizar, 5 * 60000));
+  document.addEventListener("visibilitychange", seAtualizar);
 
   /* Clique em qualquer lugar: estimativa daquele ponto (as 3 camadas) */
   map.on("click", (e) => {
