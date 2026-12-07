@@ -14,6 +14,10 @@
       "destination": "/api/historico?id=:id"
     },
     {
+      "source": "/mapa-base/:z/:x/:y",
+      "destination": "https://tile.openstreetmap.org/:z/:x/:y.png"
+    },
+    {
       "source": "/dados/:arquivo",
       "destination": "https://raw.githubusercontent.com/rodrigo-boas/estacao-meteorologica/dados/:arquivo"
     }

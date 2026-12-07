@@ -127,6 +127,28 @@ function setTheme(theme) {
   btn.title = theme === "light" ? "Usar tema escuro" : "Usar tema claro (uso externo)";
 }
 
+/* ---------- Mapa de fundo ---------- */
+
+// Ruas e contornos do OpenStreetMap. Algumas redes (como a do curso) bloqueiam o
+// tile.openstreetmap.org: se os primeiros pedaços falham, o mapa passa a buscá-los pelo
+// próprio domínio do site (/mapa-base, repassado pela Vercel ao OpenStreetMap; veja o vercel.json).
+function mapaBase(extra = {}) {
+  const camada = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom: 19, ...extra,
+    className: "map-tiles", // filtro do tema: escuro e neutro no dark, dessaturado no light
+  });
+  let carregou = false, falhas = 0;
+  camada.on("tileload", () => { carregou = true; });
+  camada.on("tileerror", () => {
+    if (carregou || ++falhas < 3) return;
+    carregou = true; // troca uma vez só
+    console.warn("OpenStreetMap bloqueado nesta rede: usando o mapa pelo domínio do site.");
+    camada.setUrl(`${API_BASE || location.origin}/mapa-base/{z}/{x}/{y}`);
+  });
+  return camada;
+}
+
 /* ---------- Roteamento ---------- */
 
 function cleanup() {
@@ -574,11 +596,7 @@ function renderMap() {
   const ajustarZoomMinimo = () => map.setMinZoom(Math.max(1, Math.ceil(Math.log2(map.getSize().x / 256))));
   ajustarZoomMinimo();
   map.on("resize", ajustarZoomMinimo);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxZoom: 19, noWrap: true,
-    className: "map-tiles", // filtro do tema: escuro e neutro no dark, dessaturado no light
-  }).addTo(map);
+  mapaBase({ noWrap: true }).addTo(map);
   map.createPane("field").style.zIndex = 350;
 
   const field = new FieldLayer({ pane: "field", cell: 6, animate: !reduceMotion });
@@ -1216,9 +1234,7 @@ function renderCadastro() {
   };
   if (typeof L !== "undefined") {
     activeMap = L.map("mini-map").setView(CONFIG.mapCenter, 12);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19, className: "map-tiles",
-    }).addTo(activeMap);
+    mapaBase().addTo(activeMap);
     activeMap.on("click", (e) => marcar(e.latlng.lat, e.latlng.lng));
   }
   ["lat", "lng"].forEach((n) => campo(n).addEventListener("change", () => {
