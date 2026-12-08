@@ -96,8 +96,23 @@ void varrerI2C() {
     }
   }
   if (n == 0) {
-    Serial.print(" nada respondeu. Confira 3V3, GND, SDA no GPIO 21 e SCL no GPIO 22");
-    Serial.print(" (SDA e SCL trocados é o erro mais comum).");
+    Serial.println(" nada respondeu.");
+    // Os módulos I2C seguram SDA e SCL em 3,3 V com resistores próprios quando têm energia.
+    // Com o pull-down interno, o pino lê 1 só se o fio chega a um módulo ligado.
+    Wire.end();
+    pinMode(PINO_SDA, INPUT_PULLDOWN);
+    pinMode(PINO_SCL, INPUT_PULLDOWN);
+    delay(5);
+    int sda = digitalRead(PINO_SDA), scl = digitalRead(PINO_SCL);
+    Wire.begin(PINO_SDA, PINO_SCL);
+    Serial.printf("  Fios: SDA (GPIO 21) %s · SCL (GPIO 22) %s\n", sda ? "chega ao módulo" : "sem sinal", scl ? "chega ao módulo" : "sem sinal");
+    if (sda && scl)
+      Serial.println("  -> SDA, SCL e VIN chegam ao módulo, mas ele não responde: confira o GND do módulo (sem ele o chip não liga), depois troque SDA com SCL");
+    else if (!sda && !scl)
+      Serial.println("  -> o módulo está sem energia ou os dois fios estão soltos: confira VIN no 3V3 e GND no GND do módulo");
+    else
+      Serial.printf("  -> só um fio chega: confira o %s (contato entre o pino e a plaquinha)\n", sda ? "SCL no GPIO 22" : "SDA no GPIO 21");
+    return;
   }
   Serial.println();
 }
@@ -198,11 +213,17 @@ void loop() {
       uint8_t comp[4] = {(uint8_t)(ct & 0xFF), (uint8_t)(ct >> 8), (uint8_t)(ch & 0xFF), (uint8_t)(ch >> 8)};
       ens160Escrever(0x13, comp, 4);
     }
-    uint8_t status = 0, d[5];
-    if (ens160Ler(0x20, &status, 1) && ens160Ler(0x21, d, 5)) {
+    uint8_t status = 0, d[5], modo = 0xFF;
+    // Fora do modo de medição (0x02), por exemplo se a escrita do modo falhou num mau contato,
+    // ele responde mas devolve só zeros: liga de novo.
+    if (ens160Ler(0x10, &modo, 1) && modo != 0x02) {
+      Serial.printf("ENS160  parado (modo 0x%02X): ligando a medição de novo\n", modo);
+      ensOk = ens160Iniciar();
+    } else if (ens160Ler(0x20, &status, 1) && ens160Ler(0x21, d, 5)) {
+      // Registradores a partir de 0x21: índice (1 byte), TVOC (2 bytes) e eCO2 (2 bytes)
       const char *validade[] = {"normal", "aquecendo (leva uns 3 min)", "primeira partida (leva até 1 h)", "inválido"};
       Serial.printf("ENS160  OK   índice do ar %d · eCO2 %d ppm · TVOC %d ppb · %s\n",
-                    d[0] & 0x07, d[1] | (d[2] << 8), d[3] | (d[4] << 8), validade[(status >> 2) & 0x03]);
+                    d[0] & 0x07, d[3] | (d[4] << 8), d[1] | (d[2] << 8), validade[(status >> 2) & 0x03]);
     } else {
       ensOk = false;
       Serial.println("ENS160  FALHOU ao ler (parou de responder)");
