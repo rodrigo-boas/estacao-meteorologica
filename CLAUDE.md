@@ -20,7 +20,7 @@ A proposta original (PDF) foi alterada por causa do custo. **Não acrescente ao 
 |---|---|
 | ESP32 DevKit WROOM-32 (ESP32 clássico, **não** é o S2) | Microcontrolador, Wi-Fi e Deep Sleep |
 | Placa ENS160 + AHT21 (I²C, 0x53 e 0x38) | Qualidade do ar (AQI 1–5, eCO₂, TVOC), temperatura e umidade |
-| BMP180 (I²C, 0x77) | Pressão e temperatura. O grupo ainda vai confirmar se é mesmo o BMP180 |
+| BMP180 (I²C, 0x77) | Pressão e temperatura. Confirmado: o módulo tem "BMP180" impresso (4 pinos) |
 | DS18B20 à prova d'água (1-Wire) | Temperatura externa |
 | Bateria de lítio 3,7 V 2600 mAh, TP4056, MT3608, chave gangorra | Alimentação (não entram na simulação) |
 | Capacitores 470 µF, resistores, protoboard, jumpers | Montagem (pull-up de 4,7 kΩ do DS18B20 e divisor da bateria) |
