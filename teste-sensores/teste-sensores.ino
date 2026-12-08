@@ -114,6 +114,10 @@ void setup() {
   delay(500);
   pinMode(PINO_LED, OUTPUT);
   Wire.begin(PINO_SDA, PINO_SCL);
+  // Pull-up interno do ESP32 (~45 kΩ) no fio do DS18B20: com fio curto, deixa testar o sensor
+  // mesmo sem o resistor de 4,7 kΩ. Na estação, use o resistor: o interno é fraco demais
+  // para garantir a leitura sempre.
+  pinMode(PINO_DS18B20, INPUT_PULLUP);
   ds18b20.begin();
   Serial.println();
   Serial.println("===== Teste dos sensores =====");
