@@ -35,7 +35,7 @@ Projeto de IoT (Projeto 08 · Meteorologia e clima) em **Feira de Santana (BA)**
 
 - [`web/`](web/): painel web com o mapa coletivo, a página de cada estação e o cadastro de estações. As estações vêm da API ([`web/js/api.js`](web/js/api.js)). As estações externas vêm da rota `/api/externas`, e a grade mundial é gerada pelo GitHub Actions ([`scripts/`](scripts/)) e lida por `/dados/`.
 - [`api/`](api/): API pública em Python (funções da Vercel + Firestore).
-- [`wokwi/`](wokwi/): firmware do ESP32 em C++ e simulação no Wokwi (circuito completo + Custom Chip do ENS160/AHT21).
+- [`wokwi/`](wokwi/): firmware do ESP32 em C++ e simulação no Wokwi (circuito completo + Custom Chip do ENS160/AHT21). [Abrir a simulação no Wokwi](https://wokwi.com/projects/482869209531176961).
 
 ## Coloque a sua estação no mapa
 
@@ -49,7 +49,7 @@ O mapa é coletivo: qualquer pessoa pode cadastrar uma estação, sem criar cont
 2. **Guarde o id e a chave.** O site mostra os dois logo depois do cadastro. A chave aparece **uma vez só** e é ela que autoriza o envio de leituras: não publique (nem no GitHub).
 3. **Faça a estação enviar as leituras.** Escolha um caminho:
    - **Com o firmware deste projeto (ESP32):** copie os arquivos de [`wokwi/`](wokwi/) e, no começo do [`sketch.ino`](wokwi/sketch.ino), troque `ESTACAO_ID` pelo seu id, `ESTACAO_CHAVE` pela sua chave e `WIFI_SSID`/`WIFI_SENHA` pela sua rede. A lista de peças está em [Hardware](#hardware) e as ligações em [`wokwi/README.md`](wokwi/README.md).
-   - **Sem placa, no Wokwi:** crie um projeto ESP32 em [wokwi.com](https://wokwi.com), cole os arquivos de [`wokwi/`](wokwi/) (inclusive o Custom Chip) e cadastre a estação como **Simulada**. Deixe o Wi-Fi como `Wokwi-GUEST`.
+   - **Sem placa, no Wokwi:** abra [a simulação deste projeto](https://wokwi.com/projects/482869209531176961) e salve uma cópia na sua conta do Wokwi (ou crie um projeto ESP32 e cole os arquivos de [`wokwi/`](wokwi/), inclusive o Custom Chip). Troque `ESTACAO_ID` e `ESTACAO_CHAVE` pelos seus e cadastre a estação como **Simulada**. Deixe o Wi-Fi como `Wokwi-GUEST`.
    - **Com qualquer outro aparelho:** mande um `POST` para a API com o `id` e pelo menos um destes campos: `temp`, `hum`, `press` ou `eco2`. Mande só os sensores que tiver: o mapa mostra "—" nos outros. Valores fora da faixa física são recusados.
 
      ```bash

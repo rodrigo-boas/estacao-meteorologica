@@ -2,6 +2,8 @@
 
 Firmware do **Módulo 01** (Queimadinha, Feira de Santana - BA) em **C++** (framework Arduino para **ESP32**), com o circuito completo para o [Wokwi](https://wokwi.com).
 
+**[Abrir a simulação no Wokwi](https://wokwi.com/projects/482869209531176961)**: dá para ver a montagem e o código sem conta. Para enviar leituras ao mapa, cole uma chave de estação no `sketch.ino` na hora de rodar e não salve com ela.
+
 ## Arquivos
 
 | Arquivo | O que é |
