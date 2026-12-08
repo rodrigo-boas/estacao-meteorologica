@@ -34,10 +34,10 @@ const char *WIFI_SSID = "Wokwi-GUEST"; // na placa real: nome da rede
 const char *WIFI_SENHA = "";           // na placa real: senha da rede
 
 // Estação cadastrada na API (POST /api/estacoes devolve o id e a chave).
-// No Wokwi: estação "sim-wokwi", que aparece no mapa marcada como "Simulada".
-// Na placa real: estação "m01". A chave NUNCA vai para o GitHub: cole-a só aqui,
-// no Wokwi ou na placa, e deixe o valor abaixo no repositório.
-const char *ESTACAO_ID = "sim-wokwi";
+// Estação do grupo: "m01", a placa real. A chave NUNCA vai para o GitHub nem para o Wokwi:
+// cole-a só na placa, na hora de gravar, e deixe o valor abaixo no repositório.
+// Sem a chave (como no Wokwi), o firmware lê os sensores e mostra a linha DADOS, sem enviar.
+const char *ESTACAO_ID = "m01";
 const char *ESTACAO_CHAVE = "COLE_A_CHAVE_AQUI";
 const char *API_URL = "https://estacao-meteorologica-five.vercel.app/api/leituras";
 

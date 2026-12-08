@@ -89,8 +89,7 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
 - **Segredos (nunca no repositório nem no chat):**
   - a chave do Firebase fica na variável `FIREBASE_SERVICE_ACCOUNT` da Vercel e em `R:\secrets\estacao-meteorologica\firebase-secret.json`;
   - a chave da estação `m01` (real) fica em `R:\secrets\estacao-meteorologica\m01-chave.json`;
-  - a chave da `sim-wokwi` (simulada, usada no Wokwi) fica em `sim-wokwi-chave.json`, na mesma pasta;
-  - o `sketch.ino` do repositório tem `COLE_A_CHAVE_AQUI`, e quem cola a chave no Wokwi ou na placa é o usuário.
+  - o `sketch.ino` do repositório tem `COLE_A_CHAVE_AQUI`, e quem cola a chave na placa é o usuário. A simulação no Wokwi roda sem chave e não envia ao mapa (a antiga estação `sim-wokwi` foi apagada).
 - **Teste local:** um ambiente Python com `firebase-admin`, subindo cada `api/*.py` com `http.server`. Use uma estação de teste e apague os dados dela no fim.
 
 ## Firmware e Wokwi

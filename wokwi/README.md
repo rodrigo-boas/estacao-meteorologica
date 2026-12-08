@@ -2,7 +2,7 @@
 
 Firmware do **Módulo 01** (Queimadinha, Feira de Santana - BA) em **C++** (framework Arduino para **ESP32**), com o circuito completo para o [Wokwi](https://wokwi.com).
 
-**[Abrir a simulação no Wokwi](https://wokwi.com/projects/482869209531176961)**: dá para ver a montagem e o código sem conta. Para enviar leituras ao mapa, cole uma chave de estação no `sketch.ino` na hora de rodar e não salve com ela.
+**[Abrir a simulação no Wokwi](https://wokwi.com/projects/482869209531176961)**: dá para ver a montagem e o código sem conta. A simulação roda sem chave e não envia nada para o mapa.
 
 ## Arquivos
 
@@ -43,8 +43,8 @@ No começo do `sketch.ino`:
 | Configuração | Wokwi | Placa real |
 |---|---|---|
 | `WIFI_SSID` / `WIFI_SENHA` | `Wokwi-GUEST` / vazio | rede do local |
-| `ESTACAO_ID` | `sim-wokwi` (aparece no mapa como **Simulada**) | `m01` (**Real**) |
-| `ESTACAO_CHAVE` | chave da `sim-wokwi` | chave da `m01` |
+| `ESTACAO_ID` | `m01` | `m01` (**Real**) |
+| `ESTACAO_CHAVE` | `COLE_A_CHAVE_AQUI` (não envia ao mapa) | chave da `m01` |
 | `INTERVALO_S` | `20` | `15 * 60` |
 | `USAR_DEEP_SLEEP` | `false` (o Wokwi não simula o Deep Sleep; a placa reinicia pelo watchdog) | `true` |
 
@@ -58,6 +58,6 @@ No começo do `sketch.ino`:
 
 O `sketch.ino` do repositório tem `ESTACAO_CHAVE = "COLE_A_CHAVE_AQUI"`. Sem a chave, o firmware lê os sensores normalmente, mas avisa no Serial que não enviou a leitura.
 
-- Cole a chave **só no Wokwi ou na placa**, nunca no GitHub.
+- Cole a chave **só na placa**, nunca no GitHub nem no Wokwi.
 - A chave vem do cadastro da estação (página "Cadastrar estação" do site ou `POST /api/estacoes`) e aparece uma vez só.
-- Como o projeto do Wokwi é público, a chave colada lá fica visível. Por isso a simulação usa uma estação própria, a `sim-wokwi`, marcada como simulada. A chave da `m01` (real) só vai na placa.
+- Como o projeto do Wokwi é público, a chave colada lá ficaria visível. Por isso a simulação roda sem chave: mostra a montagem e as leituras no Serial, mas não manda nada para o mapa. O mapa do grupo tem só a `m01`, a placa real.
