@@ -41,7 +41,6 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
   - `diagram.json`: o circuito.
   - `libraries.txt`: as bibliotecas usadas.
   - `ens160-aht21.chip.*`: Custom Chip em C que imita o ENS160 + AHT21, que o Wokwi não tem.
-- `teste-sensores/teste-sensores.ino`: programa só de teste da montagem (sem Wi-Fi nem chave). Lê os sensores a cada 3 s e diz no Serial quem respondeu e o que conferir quando falha.
 - `.claude/skills/weather-dashboard-ui/`: sistema de design **obrigatório** para tudo em `web/`.
 
 ## Interface web
