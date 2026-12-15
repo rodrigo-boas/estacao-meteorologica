@@ -47,6 +47,7 @@ No começo do `sketch.ino`:
 | `ESTACAO_CHAVE` | `COLE_A_CHAVE_AQUI` (não envia ao mapa) | chave da `m01` |
 | `INTERVALO_S` | `20` | `15 * 60` |
 | `USAR_DEEP_SLEEP` | `false` (o Wokwi não simula o Deep Sleep; a placa reinicia pelo watchdog) | `true` |
+| `MEDIR_BATERIA` | `true` (o potenciômetro faz o papel do divisor) | `true` com o divisor de dois resistores iguais no GPIO 34; `false` sem ele |
 
 ## Testando no Wokwi
 

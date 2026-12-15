@@ -103,7 +103,7 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
 - Limitações do Wokwi já contornadas (não "corrija" de volta):
   - O Deep Sleep reinicia o ESP32 pelo watchdog. Por isso existe `USAR_DEEP_SLEEP = false` na simulação; na placa real é `true`.
   - Um Custom Chip aceita só um `i2c_init`. Por isso o chip usa `address = 0` e responde aos endereços 0x38 e 0x53.
-- Configurações da simulação e da placa real ficam no topo do `sketch.ino` (`WIFI_SSID`, `INTERVALO_S`, `USAR_DEEP_SLEEP`). A tabela está em `wokwi/README.md`.
+- Configurações da simulação e da placa real ficam no topo do `sketch.ino` (`WIFI_SSID`, `INTERVALO_S`, `USAR_DEEP_SLEEP`, `MEDIR_BATERIA`). A tabela está em `wokwi/README.md`.
 - No Wokwi, o potenciômetro no GPIO 34 faz o papel do divisor da bateria (1:1).
 - **Visual do circuito no `diagram.json`:**
   - fios em ângulo reto, contornando a placa sem passar por cima dela;

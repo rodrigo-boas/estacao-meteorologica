@@ -55,6 +55,9 @@ const int PINO_DS18B20 = 4;
 const int PINO_BATERIA = 34;
 const int PINO_LED = 2; // LED da própria placa DevKit
 const float DIVISOR_BATERIA = 2.0; // divisor 1:1 -> tensão real = medida x 2
+// Sem o divisor ligado, o GPIO 34 fica solto e lê qualquer valor: use false e a bateria
+// vai como null (o site mostra "—"). No Wokwi, o potenciômetro faz o papel do divisor.
+const bool MEDIR_BATERIA = true;
 
 const long FUSO_HORARIO_S = -3 * 3600; // Bahia: UTC-3, sem horário de verão
 
@@ -245,7 +248,7 @@ void lerSensores(Leitura &L) {
   if (!ens160Iniciar() || !ens160Medir(L.temp, L.hum, L)) Serial.println("  ENS160 não encontrado");
 
   // Bateria
-  L.batV = analogReadMilliVolts(PINO_BATERIA) / 1000.0f * DIVISOR_BATERIA;
+  L.batV = MEDIR_BATERIA ? analogReadMilliVolts(PINO_BATERIA) / 1000.0f * DIVISOR_BATERIA : NAN;
 }
 
 /* ---------------- Rede ---------------- */
@@ -321,7 +324,8 @@ void mostrarResumo(const Leitura &L) {
   Serial.printf("  Temperatura: AHT21 %.1f | BMP180 %.1f | DS18B20 %.1f -> média %.1f °C\n", L.tAht, L.tBmp, L.tDs, L.temp);
   Serial.printf("  Umidade: %.1f %% | Pressão: %.1f hPa\n", L.hum, L.press);
   if (L.aqi >= 0) Serial.printf("  Ar: AQI %d (%s) | eCO2 %d ppm | TVOC %d ppb\n", L.aqi, NOMES_AQI[L.aqi <= 5 ? L.aqi : 0], L.eco2, L.tvoc);
-  Serial.printf("  Bateria: %.2f V\n", L.batV);
+  if (isnan(L.batV)) Serial.println("  Bateria: não medida (MEDIR_BATERIA = false)");
+  else Serial.printf("  Bateria: %.2f V\n", L.batV);
 }
 
 void dormir() {
