@@ -55,7 +55,8 @@ async function pedirJson(caminho, opcoes) {
 
 const Api = {
   // Estações cadastradas no nosso mapa.
-  estacoes: emCache(60000, async () => (await pedirJson("/api/estacoes")).estacoes.map(normalizarEstacao)),
+  // TEMPORÁRIO (apresentação): o normal é 60000.
+  estacoes: emCache(10000, async () => (await pedirJson("/api/estacoes")).estacoes.map(normalizarEstacao)),
 
   // Estações de outras redes abertas (Sensor.Community e openSenseMap), só leitura,
   // atualizadas a cada 15 min. Vêm em linhas compactas (são milhares); aqui viram objetos

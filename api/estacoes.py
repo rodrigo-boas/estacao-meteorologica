@@ -28,7 +28,7 @@ class handler(BaseHandler):
         estacoes = [estacao_publica(doc.id, doc.to_dict()) for doc in db().collection("estacoes").stream()]
         estacoes = [e for e in estacoes if e.get("ativa", True) and (tipo is None or e["tipo"] == tipo)]
         # Cache na CDN da Vercel: muitas visitas custam poucas leituras no Firestore.
-        self.responder(200, {"estacoes": estacoes}, cache="public, s-maxage=60, stale-while-revalidate=300")
+        self.responder(200, {"estacoes": estacoes}, cache="public, s-maxage=10, stale-while-revalidate=10")  # TEMPORÁRIO (apresentação): o normal é s-maxage=60, stale-while-revalidate=300
 
     def cadastrar(self):
         corpo = self.ler_json()
