@@ -1160,11 +1160,16 @@ function drawCharts(hist) {
     { scales: { y: { ...yAxis, min: 3.2, max: 4.3 } } });
 }
 
+// CSV no formato que o Excel em português abre direto: separador ";", vírgula decimal,
+// data no horário local e BOM do UTF-8 (para os acentos do cabeçalho).
 function exportCsv(s, leituras) {
   const campos = ["aqi", "eco2", "tvoc", "tAht", "tBmp", "tDs", "temp", "hum", "press", "batV", "rssi"];
-  const head = "data_hora,aqi,eco2_ppm,tvoc_ppb,temp_aht21,temp_bmp180,temp_ds18b20,temp_media,umidade,pressao_hpa,bateria_v,rssi_dbm";
-  const rows = leituras.map((r) => [r.t.toISOString(), ...campos.map((k) => (temValor(r[k]) ? r[k] : ""))].join(","));
-  const blob = new Blob([[head, ...rows].join("\n")], { type: "text/csv" });
+  const head = ["Data e hora", "Índice do ar (1-5)", "eCO2 (ppm)", "TVOC (ppb)", "Temp. AHT21 (°C)", "Temp. BMP180 (°C)",
+    "Temp. DS18B20 (°C)", "Temp. média (°C)", "Umidade (%)", "Pressão (hPa)", "Bateria (V)", "Wi-Fi (dBm)"].join(";");
+  const dois = (n) => String(n).padStart(2, "0");
+  const data = (d) => `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} ${dois(d.getHours())}:${dois(d.getMinutes())}:${dois(d.getSeconds())}`;
+  const rows = leituras.map((r) => [data(r.t), ...campos.map((k) => (temValor(r[k]) ? String(r[k]).replace(".", ",") : ""))].join(";"));
+  const blob = new Blob(["﻿" + [head, ...rows].join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `${s.id}-leituras.csv`;
