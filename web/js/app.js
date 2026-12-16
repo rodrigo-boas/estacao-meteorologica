@@ -997,6 +997,7 @@ function drawStation(s, leituras) {
         <div class="card kpi ${on ? "" : "stale"}" style="${accent("--color-temp-hot")}">
           <span class="kpi-label">Temperatura média</span>
           <span class="kpi-value">${fmtOu(r.temp)}<small> °C</small></span>
+          <span class="kpi-sub" title="Calculada da temperatura média e da umidade (índice de calor), não medida">Sensação térmica ${fmtOu(sensacaoTermica(r.temp, r.hum), 1, " °C")}</span>
           <div class="kpi-split three">
             <span><b>${fmtOu(r.tAht)}</b> AHT21</span>
             <span><b>${fmtOu(r.tBmp)}</b> BMP180</span>
@@ -1045,13 +1046,13 @@ function drawStation(s, leituras) {
       </div>
       <div class="table-wrap card">
         <table class="table compact">
-          <thead><tr><th>Horário</th><th>AQI</th><th>eCO₂</th><th>TVOC</th><th>AHT21</th><th>BMP180</th><th>DS18B20</th><th>Média</th><th>Umidade</th><th>Pressão</th><th>Bateria</th></tr></thead>
+          <thead><tr><th>Horário</th><th>AQI</th><th>eCO₂</th><th>TVOC</th><th>AHT21</th><th>BMP180</th><th>DS18B20</th><th>Média</th><th>Umidade</th><th title="Calculada da temperatura média e da umidade">Sensação</th><th>Pressão</th><th>Bateria</th></tr></thead>
           <tbody>
             ${(leituras.length ? leituras : [r]).slice(-12).reverse().map((x) => `
               <tr>
                 <td>${fmtDateTime(x.t)}</td><td>${aqiBadge(x.aqi)}</td><td>${fmtOu(x.eco2, 0, " ppm")}</td><td>${fmtOu(x.tvoc, 0, " ppb")}</td>
                 <td>${fmtOu(x.tAht, 1, " °C")}</td><td>${fmtOu(x.tBmp, 1, " °C")}</td><td>${fmtOu(x.tDs, 1, " °C")}</td><td><b>${fmtOu(x.temp, 1, " °C")}</b></td>
-                <td>${fmtOu(x.hum, 0, " %")}</td><td>${fmtOu(x.press, 1, " hPa")}</td><td>${fmtOu(x.batV, 2, " V")}</td>
+                <td>${fmtOu(x.hum, 0, " %")}</td><td>${fmtOu(sensacaoTermica(x.temp, x.hum), 1, " °C")}</td><td>${fmtOu(x.press, 1, " hPa")}</td><td>${fmtOu(x.batV, 2, " V")}</td>
               </tr>`).join("")}
           </tbody>
         </table>
@@ -1181,12 +1182,17 @@ function drawCharts(hist) {
 // CSV no formato que o Excel em português abre direto: separador ";", vírgula decimal,
 // data no horário local e BOM do UTF-8 (para os acentos do cabeçalho).
 function exportCsv(s, leituras) {
-  const campos = ["aqi", "eco2", "tvoc", "tAht", "tBmp", "tDs", "temp", "hum", "press", "batV", "rssi"];
+  const campos = ["aqi", "eco2", "tvoc", "tAht", "tBmp", "tDs", "temp", "hum", "sensacao", "press", "batV", "rssi"];
   const head = ["Data e hora", "Índice do ar (1-5)", "eCO2 (ppm)", "TVOC (ppb)", "Temp. AHT21 (°C)", "Temp. BMP180 (°C)",
-    "Temp. DS18B20 (°C)", "Temp. média (°C)", "Umidade (%)", "Pressão (hPa)", "Bateria (V)", "Wi-Fi (dBm)"].join(";");
+    "Temp. DS18B20 (°C)", "Temp. média (°C)", "Umidade (%)", "Sensação térmica (°C)", "Pressão (hPa)", "Bateria (V)", "Wi-Fi (dBm)"].join(";");
   const dois = (n) => String(n).padStart(2, "0");
   const data = (d) => `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} ${dois(d.getHours())}:${dois(d.getMinutes())}:${dois(d.getSeconds())}`;
-  const rows = leituras.map((r) => [data(r.t), ...campos.map((k) => (temValor(r[k]) ? String(r[k]).replace(".", ",") : ""))].join(";"));
+  // A sensação térmica é calculada aqui (a estação não envia), com uma casa decimal.
+  const comSensacao = leituras.map((l) => {
+    const st = sensacaoTermica(l.temp, l.hum);
+    return { ...l, sensacao: temValor(st) ? Math.round(st * 10) / 10 : null };
+  });
+  const rows = comSensacao.map((r) => [data(r.t), ...campos.map((k) => (temValor(r[k]) ? String(r[k]).replace(".", ",") : ""))].join(";"));
   const blob = new Blob(["﻿" + [head, ...rows].join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
