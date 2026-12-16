@@ -51,6 +51,21 @@ const AQI_LEVELS = {
 const temValor = (v) => v !== null && v !== undefined && !Number.isNaN(v);
 const fmt = (v, d = 1) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtOu = (v, d = 1, un = "") => (temValor(v) ? `${fmt(v, d)}${un}` : "—");
+
+// Sensação térmica (índice de calor da NOAA, fórmula de Rothfusz com os ajustes oficiais).
+// Calculada da temperatura e da umidade; abaixo de ~27 °C fica quase igual à temperatura.
+function sensacaoTermica(tC, ur) {
+  if (!temValor(tC) || !temValor(ur)) return null;
+  const T = tC * 9 / 5 + 32;
+  let hi = 0.5 * (T + 61 + (T - 68) * 1.2 + ur * 0.094);
+  if ((hi + T) / 2 >= 80) {
+    hi = -42.379 + 2.04901523 * T + 10.14333127 * ur - 0.22475541 * T * ur - 0.00683783 * T * T
+      - 0.05481717 * ur * ur + 0.00122874 * T * T * ur + 0.00085282 * T * ur * ur - 0.00000199 * T * T * ur * ur;
+    if (ur < 13 && T >= 80 && T <= 112) hi -= ((13 - ur) / 4) * Math.sqrt((17 - Math.abs(T - 95)) / 17);
+    else if (ur > 85 && T >= 80 && T <= 87) hi += ((ur - 85) / 10) * ((87 - T) / 5);
+  }
+  return (hi - 32) * 5 / 9;
+}
 const fmtTime = (d) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const fmtDateTime = (d) => d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const batteryPct = (v) => Math.round(Math.min(100, Math.max(0, ((v - 3.3) / (4.2 - 3.3)) * 100)));
@@ -876,10 +891,13 @@ function renderMap() {
   map.on("click", (e) => {
     const { lat } = e.latlng;
     const lng = ((e.latlng.lng + 540) % 360) - 180;
-    const linhas = Object.values(LAYERS).map((l) => {
-      const r = estimarEm(lat, lng, l);
+    const est = {};
+    const linhas = Object.entries(LAYERS).map(([k, l]) => {
+      const r = (est[k] = estimarEm(lat, lng, l));
       return `<tr><td>${l.title}</td><td><b>${r ? l.fmt(r.v) : "—"}</b></td></tr>`;
     }).join("");
+    const st = est.calor && est.umidade ? sensacaoTermica(est.calor.v, est.umidade.v) : null;
+    const linhaSensacao = `<tr title="Calculada da temperatura e da umidade (índice de calor)"><td>Sensação térmica</td><td><b>${temValor(st) ? LAYERS.calor.fmt(st) : "—"}</b></td></tr>`;
     const perto = estimarEm(lat, lng, LAYERS.calor)?.perto ?? [];
     const maisPerto = perto.sort((a, b) => a.d - b.d)[0];
     const origem = !usaEstimativa()
@@ -893,7 +911,7 @@ function renderMap() {
         <div class="ext-popup">
           <strong>Estimativa neste local</strong>
           <div class="muted small">${fmt(Math.abs(lat), 2)}° ${lat < 0 ? "S" : "N"}, ${fmt(Math.abs(lng), 2)}° ${lng < 0 ? "O" : "L"}${tAgora() !== last && times[tAgora()] ? ` · ${fmtDateTime(times[tAgora()])}` : ""}</div>
-          <table>${linhas}</table>
+          <table>${linhas}${linhaSensacao}</table>
           <div class="muted small">${origem}</div>
         </div>`)
       .openOn(map);
