@@ -54,6 +54,7 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
 - O grupo aprovou as telas. Não mude o layout sem pedido.
 - Mantenha o formato do JSON que o firmware envia (`id`, `t`, `tAht`, `tBmp`, `tDs`, `temp`, `hum`, `press`, `aqi`, `eco2`, `tvoc`, `batV`, `rssi`, `ciclo`…).
 - Estações de outras pessoas podem não ter todos os sensores: mostre "—" e esconda os gráficos sem dados.
+- O cadastro é aberto, então o mapa e a lista só mostram estações que enviaram leitura nos últimos 7 dias (`ATIVA_DIAS` no `app.js`). Quem nunca enviou ou parou não aparece; a página `#/estacao/<id>` continua abrindo.
 - Simulado nunca pode parecer real: estação simulada tem selo "Simulada" e contorno tracejado, a estimativa regional sempre diz que vem de modelo e não é medição, e estação externa tem selo "Externa", marcador quadrado e o nome da rede de origem.
 
 ## API pública e hospedagem

@@ -60,6 +60,12 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const ONLINE_MIN = 35;
 const isOnline = (st) => !!st.ultima && Date.now() - st.ultima.t.getTime() <= ONLINE_MIN * 60000;
 
+// O cadastro é aberto, então o mapa só mostra estações que já enviaram leitura e que mandaram
+// alguma nos últimos ATIVA_DIAS dias. Cadastro abandonado não fica sujando o mapa; se a estação
+// voltar a enviar, ela reaparece sozinha. A página dela (#/estacao/<id>) continua abrindo.
+const ATIVA_DIAS = 7;
+const estacaoAtiva = (st) => !!st.ultima && Date.now() - st.ultima.t.getTime() <= ATIVA_DIAS * 86400000;
+
 function timeAgo(date) {
   const min = Math.round((Date.now() - date.getTime()) / 60000);
   if (min < 1) return "agora";
@@ -505,9 +511,9 @@ function renderMap() {
       (b.tipo === "real") - (a.tipo === "real") || (!!b.ultima) - (!!a.ultima) || a.nome.localeCompare(b.nome));
     const vazio = carregando ? "Carregando…"
       : erroApi ? "A API não respondeu. Tente de novo em instantes."
-      : mapState.fonte === "reais" ? "Nenhuma estação real cadastrada ainda."
-      : mapState.fonte === "simuladas" ? "Nenhuma estação simulada."
-      : "Nenhuma estação cadastrada ainda.";
+      : mapState.fonte === "reais" ? "Nenhuma estação real enviando leituras."
+      : mapState.fonte === "simuladas" ? "Nenhuma estação simulada enviando leituras."
+      : "Nenhuma estação enviando leituras.";
     $("station-list").innerHTML = ordenadas.length ? ordenadas.map((s) => {
       const v = valor(s);
       return `
@@ -836,7 +842,7 @@ function renderMap() {
   const novo = (nome, valor) => { if (ultimas[nome] === valor) return false; ultimas[nome] = valor; return true; };
   function buscarDados() {
     Api.estacoes()
-      .then((lista) => { if (novo("estacoes", lista)) aplicar(() => { estacoes = lista; erroApi = null; carregando = false; }); })
+      .then((lista) => { if (novo("estacoes", lista)) aplicar(() => { estacoes = lista.filter(estacaoAtiva); erroApi = null; carregando = false; }); })
       .catch((e) => aplicar(() => { if (carregando) erroApi = e; carregando = false; console.warn("API:", e.message); }));
     Api.externas()
       .then((lista) => { if (novo("externas", lista)) aplicar(() => {
@@ -1223,7 +1229,7 @@ function renderCadastro() {
             <li>Cadastre a estação aqui. Você recebe um <b>id</b> e uma <b>chave</b>.</li>
             <li>Coloque o id e a chave no firmware da estação (por exemplo, o <a href="https://github.com/rodrigo-boas/estacao-meteorologica/blob/main/wokwi/sketch.ino" target="_blank" rel="noopener">código do ESP32 deste projeto</a>).</li>
             <li>A estação envia cada leitura para <code>POST ${esc(api)}/api/leituras</code>, com a chave no cabeçalho <code>Authorization</code>.</li>
-            <li>Em até um minuto ela aparece no mapa, com o selo <b>Real</b> ou <b>Simulada</b>.</li>
+            <li>Na primeira leitura ela aparece no mapa (em até um minuto), com o selo <b>Real</b> ou <b>Simulada</b>. Estação que passa 7 dias sem enviar sai do mapa e volta quando enviar de novo.</li>
           </ol>
           <p class="muted small">A chave é a única forma de enviar dados em nome da estação. Ela aparece uma vez só: guarde num lugar seguro e não publique.</p>
         </div>
