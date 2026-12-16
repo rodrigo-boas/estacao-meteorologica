@@ -1095,7 +1095,9 @@ function drawCharts(hist) {
   const labels = hist.map((r) => fmtTime(r.t));
   const xAxis = { grid: { display: false }, border: { color: c.border }, ticks: { maxTicksLimit: 7, maxRotation: 0 } };
   const yAxis = { grid: { color: c.border }, border: { display: false } };
-  const legend = { display: true, position: "top", align: "end", labels: { usePointStyle: true, pointStyle: "line", boxWidth: 22, color: c.muted } };
+  // Legenda como um pedaço da própria linha (altura 0): mostra o tracejado de cada série,
+  // para dar para saber qual linha é de qual sensor.
+  const legend = { display: true, position: "top", align: "end", labels: { boxWidth: 42, boxHeight: 0, padding: 14, color: c.muted } };
   const options = (extra = {}) => ({
     responsive: true,
     maintainAspectRatio: false,
@@ -1125,9 +1127,9 @@ function drawCharts(hist) {
   // Temperatura: média em cor cheia e traço grosso; sensores na mesma cor, mais fracos e tracejados.
   line("c-temp", [
     { label: "Média", data: serie("temp"), borderColor: c.hot, borderWidth: 3, fill: true, backgroundColor: areaGradient(c.hot), order: 0 },
-    { label: "AHT21", data: serie("tAht"), borderColor: withAlpha(c.hot, 0.55), borderWidth: 1.5, borderDash: [6, 4] },
-    { label: "BMP180", data: serie("tBmp"), borderColor: withAlpha(c.hot, 0.5), borderWidth: 1.5, borderDash: [2, 3] },
-    { label: "DS18B20", data: serie("tDs"), borderColor: withAlpha(c.hot, 0.45), borderWidth: 1.5, borderDash: [10, 3, 2, 3] },
+    { label: "AHT21", data: serie("tAht"), borderColor: withAlpha(c.hot, 0.6), borderWidth: 2, borderDash: [8, 5] },
+    { label: "BMP180", data: serie("tBmp"), borderColor: withAlpha(c.hot, 0.6), borderWidth: 2, borderDash: [2, 4] },
+    { label: "DS18B20", data: serie("tDs"), borderColor: withAlpha(c.hot, 0.6), borderWidth: 2, borderDash: [12, 4, 2, 4] },
   ], { plugins: { legend } });
 
   // Qualidade do ar: linhas verdes; a faixa vermelha só aparece se eCO₂ passar de 1000 ppm (índice "Ruim").
