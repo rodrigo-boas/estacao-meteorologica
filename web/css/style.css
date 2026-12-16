@@ -487,3 +487,18 @@ code { background: var(--bg-primary); border: 1px solid var(--border-subtle); bo
   .module-label { font-size: 0.65rem; }
   .module-label b { font-size: 0.8rem; }
 }
+
+/* Cadastro: "Bairro e cidade" com autocompletar e botão de local atual */
+.campo-local { display: flex; flex-direction: column; gap: 4px; }
+.local-linha { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.autocompletar { position: relative; flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; }
+.local-linha .btn { white-space: nowrap; }
+.sugestoes {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 1100;
+  margin: 0; padding: 4px; list-style: none; max-height: 280px; overflow-y: auto;
+  background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px;
+}
+.sugestoes li { padding: 8px 10px; border-radius: 6px; cursor: pointer; color: var(--text-primary); font-size: 0.9rem; }
+.sugestoes li small { display: block; color: var(--text-secondary); font-size: 0.8rem; }
+.sugestoes li:hover, .sugestoes li[aria-selected="true"] { background: var(--hover); }
+#local-status:empty { display: none; }

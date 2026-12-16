@@ -128,3 +128,69 @@ const Api = {
     return corpo;
   },
 };
+
+/*
+ * Busca de lugares para o cadastro (autocompletar "Bairro e cidade" e o nome do ponto marcado).
+ * Usa o Photon (photon.komoot.io), feito sobre o OpenStreetMap: sem chave e com autocompletar.
+ * Se falhar, devolve vazio e o campo continua funcionando como texto livre.
+ */
+const PHOTON = "https://photon.komoot.io";
+const UFS = {
+  Acre: "AC", Alagoas: "AL", "Amapá": "AP", Amazonas: "AM", Bahia: "BA", "Ceará": "CE", "Distrito Federal": "DF",
+  "Espírito Santo": "ES", "Goiás": "GO", "Maranhão": "MA", "Mato Grosso": "MT", "Mato Grosso do Sul": "MS",
+  "Minas Gerais": "MG", "Pará": "PA", "Paraíba": "PB", "Paraná": "PR", Pernambuco: "PE", "Piauí": "PI",
+  "Rio de Janeiro": "RJ", "Rio Grande do Norte": "RN", "Rio Grande do Sul": "RS", "Rondônia": "RO", Roraima: "RR",
+  "Santa Catarina": "SC", "São Paulo": "SP", Sergipe: "SE", Tocantins: "TO",
+};
+const TIPOS_BAIRRO = ["district", "locality", "suburb", "neighbourhood", "quarter"];
+const TIPOS_CIDADE = ["city", "town", "village", "municipality"];
+
+// Monta "Bairro, Cidade - UF" a partir de um resultado do Photon.
+function lugarDoPhoton(f) {
+  const p = f.properties || {};
+  const eh = (tipos) => tipos.includes(p.type) || tipos.includes(p.osm_value);
+  const bairro = eh(TIPOS_BAIRRO) ? p.name : p.district || p.locality;
+  const cidade = p.city || (eh(TIPOS_CIDADE) ? p.name : null) || p.county;
+  const partes = [bairro, cidade].filter((v, i, a) => v && a.indexOf(v) === i);
+  const lugar = partes.join(", ") || p.name || "";
+  const fim = p.countrycode === "BR" ? UFS[p.state] || p.state : [p.state, p.country].filter(Boolean).join(", ");
+  const rotulo = [lugar, fim].filter(Boolean).join(" - ");
+  // Rua ou ponto específico: mostra o nome dele como detalhe, mas o campo guarda só bairro e cidade.
+  const detalhe = p.name && !partes.includes(p.name) && p.name !== p.state ? [p.name, p.street].filter(Boolean).join(", ") : "";
+  const [lng, lat] = f.geometry.coordinates;
+  return { rotulo, detalhe, lat, lng };
+}
+
+const Lugares = {
+  async buscar(texto, perto) {
+    const q = new URLSearchParams({ q: texto, limit: "8" });
+    if (perto) { q.set("lat", perto.lat.toFixed(3)); q.set("lon", perto.lng.toFixed(3)); }
+    try {
+      const r = await fetch(`${PHOTON}/api/?${q}`);
+      if (!r.ok) return [];
+      const vistos = new Set();
+      return (await r.json()).features.map(lugarDoPhoton)
+        .filter((l) => l.rotulo && !vistos.has(l.rotulo + l.detalhe) && vistos.add(l.rotulo + l.detalhe))
+        .slice(0, 6);
+    } catch {
+      return [];
+    }
+  },
+
+  // Primeiro procura o bairro mais perto (até 3 km): no OSM muitos bairros são só um ponto, e a
+  // busca comum devolveria o distrito. Se não houver bairro perto, usa o endereço do ponto.
+  async reverso(lat, lng) {
+    const base = `${PHOTON}/reverse?lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&limit=1`;
+    const bairros = "&radius=3&osm_tag=place:suburb&osm_tag=place:neighbourhood&osm_tag=place:quarter";
+    for (const url of [base + bairros, base]) {
+      try {
+        const r = await fetch(url);
+        const f = r.ok ? (await r.json()).features[0] : null;
+        if (f) return lugarDoPhoton(f);
+      } catch {
+        // tenta a próxima
+      }
+    }
+    return null;
+  },
+};

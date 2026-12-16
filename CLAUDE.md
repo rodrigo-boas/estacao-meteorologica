@@ -30,7 +30,7 @@ O LED de status do firmware (GPIO 2) é o **LED da própria placa**. Não existe
 ## Estrutura
 
 - `web/`: painel em HTML, CSS e JS puros, **sem build**. Usa Leaflet 1.9.4 com tiles do OpenStreetMap e Chart.js 4, carregados por CDN.
-  - `js/api.js`: busca as estações e o histórico na API. Em localhost, usa a API publicada.
+  - `js/api.js`: busca as estações e o histórico na API. Em localhost, usa a API publicada. Também tem `Lugares`, a busca de bairro e cidade do cadastro pelo Photon (photon.komoot.io, OpenStreetMap, sem chave).
   - `js/config.js`: cidade, centro do mapa e raio da região. Não há mais dado inventado no site.
   - Nomes e locais das estações são escritos por qualquer pessoa: sempre passe por `esc()` antes de pôr no HTML.
   - `js/app.js`: rotas por hash (`#/mapa`, `#/estacao/m01`, `#/sobre`), telas e gráficos.

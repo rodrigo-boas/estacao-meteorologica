@@ -1181,9 +1181,18 @@ function renderCadastro() {
           <label>Nome da estação
             <input name="nome" required minlength="3" maxlength="60" placeholder="Ex.: Estação da Escola Municipal" />
           </label>
-          <label>Bairro e cidade
-            <input name="local" maxlength="80" placeholder="Ex.: Centro, Feira de Santana - BA" />
-          </label>
+          <div class="campo-local">
+            <label for="f-local">Bairro e cidade</label>
+            <div class="local-linha">
+              <div class="autocompletar">
+                <input id="f-local" name="local" maxlength="80" autocomplete="off" placeholder="Comece a digitar: Queimadinha, Feira de Santana"
+                  role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugestoes" />
+                <ul class="sugestoes" id="sugestoes" role="listbox" hidden></ul>
+              </div>
+              <button type="button" class="btn" id="geo">Usar meu local atual</button>
+            </div>
+            <small class="muted" id="local-status" aria-live="polite"></small>
+          </div>
 
           <fieldset>
             <legend>Tipo</legend>
@@ -1198,7 +1207,7 @@ function renderCadastro() {
             <label>Longitude <input name="lng" type="number" step="any" min="-180" max="180" required /></label>
           </div>
           <div class="mini-map" id="mini-map"></div>
-          <small class="muted">Clique no mapa para marcar o local da estação ou <button type="button" class="linklike" id="geo">use a sua localização</button>.</small>
+          <small class="muted">Clique no mapa para ajustar o ponto exato da estação.</small>
 
           <label>Altitude em metros (opcional)
             <input name="alt" type="number" step="any" placeholder="Ex.: 234" />
@@ -1234,19 +1243,89 @@ function renderCadastro() {
     else marcador = L.circleMarker([lat, lng], { radius: 8, weight: 3, color: token("--text-primary"), fillColor: token("--bg-primary"), fillOpacity: 1 }).addTo(activeMap);
     if (centralizar) activeMap.setView([lat, lng], 15);
   };
+  // Bairro e cidade: autocompletar e preenchimento pelo ponto marcado, pelo Photon (OpenStreetMap, sem chave).
+  const local = campo("local");
+  const status = document.getElementById("local-status");
+  const lista = document.getElementById("sugestoes");
+  let localAutomatico = false; // true enquanto o texto do campo veio do mapa, não da pessoa
+  const preencherPeloPonto = async (lat, lng) => {
+    if (local.value.trim() && !localAutomatico) return; // não apaga o que a pessoa escreveu
+    const p = await Lugares.reverso(lat, lng);
+    if (p && (!local.value.trim() || localAutomatico)) { local.value = p.rotulo.slice(0, 80); localAutomatico = true; }
+  };
+
   if (typeof L !== "undefined") {
     activeMap = L.map("mini-map").setView(CONFIG.mapCenter, 12);
     mapaBase().addTo(activeMap);
-    activeMap.on("click", (e) => marcar(e.latlng.lat, e.latlng.lng));
+    activeMap.on("click", (e) => { marcar(e.latlng.lat, e.latlng.lng); preencherPeloPonto(e.latlng.lat, e.latlng.lng); });
   }
   ["lat", "lng"].forEach((n) => campo(n).addEventListener("change", () => {
     const lat = parseFloat(campo("lat").value), lng = parseFloat(campo("lng").value);
     if (temValor(lat) && temValor(lng)) marcar(lat, lng, true);
   }));
+
   document.getElementById("geo").addEventListener("click", () => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((p) => marcar(p.coords.latitude, p.coords.longitude, true));
+    if (!navigator.geolocation) { status.textContent = "Este navegador não informa a localização."; return; }
+    status.textContent = "Buscando a sua localização…";
+    navigator.geolocation.getCurrentPosition(
+      async (p) => {
+        marcar(p.coords.latitude, p.coords.longitude, true);
+        status.textContent = `Local marcado no mapa (precisão de ~${Math.round(p.coords.accuracy)} m). Confira o ponto.`;
+        await preencherPeloPonto(p.coords.latitude, p.coords.longitude);
+      },
+      (err) => {
+        status.textContent = err.code === err.PERMISSION_DENIED
+          ? "Sem permissão para usar a localização. Libere no navegador ou marque o ponto no mapa."
+          : "Não deu para descobrir a localização agora. Marque o ponto no mapa.";
+      },
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
   });
+
+  let sugestoes = [], ativa = -1, espera = null, pedido = 0;
+  const fecharLista = () => { lista.hidden = true; local.setAttribute("aria-expanded", "false"); ativa = -1; };
+  const desenharLista = () => {
+    if (!sugestoes.length) return fecharLista();
+    lista.innerHTML = sugestoes.map((s, i) =>
+      `<li role="option" id="sug-${i}" aria-selected="${i === ativa}" data-i="${i}">${esc(s.rotulo)}${s.detalhe ? `<small>${esc(s.detalhe)}</small>` : ""}</li>`).join("");
+    lista.hidden = false;
+    local.setAttribute("aria-expanded", "true");
+    if (ativa >= 0) local.setAttribute("aria-activedescendant", `sug-${ativa}`); else local.removeAttribute("aria-activedescendant");
+  };
+  const escolher = (s) => {
+    local.value = s.rotulo.slice(0, 80);
+    localAutomatico = false;
+    marcar(s.lat, s.lng, true);
+    status.textContent = "O ponto foi para o centro do lugar escolhido. Clique no mapa para ajustar o local exato.";
+    fecharLista();
+  };
+  local.addEventListener("input", () => {
+    localAutomatico = false;
+    clearTimeout(espera);
+    const q = local.value.trim();
+    if (q.length < 3) { sugestoes = []; return fecharLista(); }
+    espera = setTimeout(async () => {
+      const meu = ++pedido;
+      const r = await Lugares.buscar(q, activeMap ? activeMap.getCenter() : null);
+      if (meu !== pedido) return; // chegou uma resposta velha
+      sugestoes = r; ativa = -1; desenharLista();
+    }, 350);
+  });
+  local.addEventListener("keydown", (e) => {
+    if (lista.hidden) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      ativa = (ativa + (e.key === "ArrowDown" ? 1 : -1) + sugestoes.length) % sugestoes.length;
+      desenharLista();
+    } else if (e.key === "Enter" && ativa >= 0) {
+      e.preventDefault(); escolher(sugestoes[ativa]);
+    } else if (e.key === "Escape") fecharLista();
+  });
+  lista.addEventListener("mousedown", (e) => {
+    const li = e.target.closest("li");
+    if (li) { e.preventDefault(); escolher(sugestoes[+li.dataset.i]); }
+  });
+  local.addEventListener("blur", () => setTimeout(fecharLista, 100));
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
