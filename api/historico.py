@@ -41,5 +41,5 @@ class handler(BaseHandler):
         self.responder(
             200,
             {"estacao": estacao_publica(snap.id, snap.to_dict()), "horas": horas, "leituras": leituras},
-            cache="public, s-maxage=10, stale-while-revalidate=10",  # TEMPORÁRIO (apresentação): o normal é s-maxage=120, stale-while-revalidate=600
+            cache="public, s-maxage=120, stale-while-revalidate=600",
         )

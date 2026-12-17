@@ -884,7 +884,7 @@ function renderMap() {
     if (minhaVez !== renderId) return document.removeEventListener("visibilitychange", seAtualizar); // já saiu do mapa
     if (!mapState.playing && !document.hidden) buscarDados();
   };
-  activeTimers.push(setInterval(seAtualizar, 30000)); // TEMPORÁRIO (apresentação): o normal é 5 * 60000
+  activeTimers.push(setInterval(seAtualizar, 5 * 60000));
   document.addEventListener("visibilitychange", seAtualizar);
 
   /* Clique em qualquer lugar: estimativa daquele ponto (as 3 camadas) */
